@@ -23,6 +23,17 @@ This master paper unifies the repository's research across **100 ft Airborne Aco
 | **RTK GNSS/IMU** | ArduSimple simpleRTK3B dual-antenna (1.000 m baseline) | Millimeter-level phase coherence & global ENU pose |
 | **Edge Compute** | NVIDIA Jetson Orin Nano (FP16 / TensorRT) | Real-time 60 Hz tracking, 10 Hz 3DGS mapping, and async `.DXF` vector streaming |
 
+```mermaid
+flowchart LR
+  A["18-24 kHz 16-ch LFM Array"] -->|1PPS + Cubic Spline Ttx/Trx| T["60 Hz Pose Tracking Thread"]
+  V["60 Hz Stereo RGB-VIO + IMU"] -->|Laplacian Sharpness Check| T
+  T -->|Acoustic Flash w_rgb->0| M["10 Hz Visuo-Acoustic 3DGS + Neural SDF"]
+  M --> M1["NLOS 2nd-Bounce & Material rho"]
+  M --> M2["4D Doppler & Thermal Tomography"]
+  R["77-81 GHz mmWave SAR"] -->|All-Weather Fog/Dust| M
+  M -->|QEF Dual Contouring + Mumford-Shah| D["Civil 3D / AutoCAD .DXF"]
+```
+
 ---
 
 ## 2. Governing Equations & Wave-Physics Formulations
@@ -73,7 +84,7 @@ $$
 The motion-compensated 6-DoF tracking objective at 60 Hz is:
 
 $$
-\mathcal{L}_{\text{track}} = w_{\text{rgb}} \| I_k - \hat{I}(T_k, \mathcal{M}) \|_1 + w_{\text{ac}} \sum_m \rho_H\!\left(R_m - \hat{R}(T_{tx}, T_{rx}, \mathcal{M})\right)
+\mathcal{L}_{\text{track}} = w_{\text{rgb}} \lVert I_k - \hat{I}(T_k, \mathcal{M}) \rVert_1 + w_{\text{ac}} \sum_m \rho_H\!\left(R_m - \hat{R}(T_{tx}, T_{rx}, \mathcal{M})\right)
 $$
 
 where $\rho_H$ is the Huber loss.
@@ -83,7 +94,7 @@ where $\rho_H$ is the Huber loss.
 Each map primitive $G_i$ augments standard 3DGS parameters with four wave-physics attributes:
 
 $$
-G_i = \left\{ \mu_i \in \mathbb{R}^3,\; \Sigma_i \in \mathbb{R}^{3\times 3},\; \alpha_i \in [0,1],\; c_i(\text{SH}),\; \rho_i(\omega),\; m_i \in \mathbb{R}^d,\; v_i \in \mathbb{R}^3,\; \delta c_i \in \mathbb{R} \right\}
+G_i = \left\lbrace \mu_i \in \mathbb{R}^3,\; \Sigma_i \in \mathbb{R}^{3\times 3},\; \alpha_i \in [0,1],\; c_i(\text{SH}),\; \rho_i(\omega),\; m_i \in \mathbb{R}^d,\; v_i \in \mathbb{R}^3,\; \delta c_i \in \mathbb{R} \right\rbrace
 $$
 
 - $\mu_i, \Sigma_i, \alpha_i, c_i$: 3D centroid, anisotropic covariance, visual opacity, spherical harmonic color.
@@ -100,14 +111,14 @@ $$
 W_{\text{ac}}(R_m) = 2 R_m \tan\!\left(\frac{\theta_b}{2}\right), \qquad \sigma_{yz} = \frac{R_m \tan(\theta_b / 2)}{1.177}, \qquad \sigma_x = 1.21\text{ cm}
 $$
 
-When visual gradient magnitude $\|\nabla_\mu \mathcal{L}_{\text{rgb}}\| > \tau_{\text{split}}$, the coarse disk splits into fine child Gaussians constrained by the metric acoustic depth prior.
+When visual gradient magnitude $\lVert \nabla_\mu \mathcal{L}_{\text{rgb}} \rVert > \tau_{\text{split}}$, the coarse disk splits into fine child Gaussians constrained by the metric acoustic depth prior.
 
 ### 2.5 The Six Integrated Wave-Physics Modules
 
-1. **NLOS "Around-the-Corner" Second-Bounce Mapping:** Delayed echoes ($t_m > t_{\text{wall}_1}$) reflect across primary wall normal $n_i$:
+1. **NLOS "Around-the-Corner" Second-Bounce Mapping:** Delayed echoes ($t_m > t_{\text{wall1}}$) reflect across primary wall normal $n_i$:
 
    $$
-   r_{\text{refl}} = r_{\text{inc}} - 2(r_{\text{inc}} \cdot n_i)n_i, \qquad d_{\text{hidden}} = \frac{c_0 t_m}{2} - d_{\text{wall}_1}
+   r_{\text{refl}} = r_{\text{inc}} - 2(r_{\text{inc}} \cdot n_i)n_i, \qquad d_{\text{hidden}} = \frac{c_0 t_m}{2} - d_{\text{wall1}}
    $$
 
    spawning low-opacity ($\alpha = 0.18$) NLOS ghost Gaussians in blind T-junctions.
@@ -130,7 +141,7 @@ When visual gradient magnitude $\|\nabla_\mu \mathcal{L}_{\text{rgb}}\| > \tau_{
 Joint mapping optimizes the composite loss at 10 Hz:
 
 $$
-\mathcal{L}_{\text{map}} = w_{\text{rgb}}(0.8\mathcal{L}_1 + 0.2\mathcal{L}_{\text{SSIM}}) + w_{\text{ac}}\mathcal{L}_{\text{range}} + w_{\text{fspace}}\mathcal{L}_{\text{carve}} + w_{\text{nlos}}\mathcal{L}_{\text{2nd}} + w_{\text{tomo}}\left\|d_{\text{vis}} - \frac{c_{\text{eff}} t_{\text{tof}}}{2}\right\|^2
+\mathcal{L}_{\text{map}} = w_{\text{rgb}}(0.8\mathcal{L}_1 + 0.2\mathcal{L}_{\text{SSIM}}) + w_{\text{ac}}\mathcal{L}_{\text{range}} + w_{\text{fspace}}\mathcal{L}_{\text{carve}} + w_{\text{nlos}}\mathcal{L}_{\text{2nd}} + w_{\text{tomo}}\left\lVert d_{\text{vis}} - \frac{c_{\text{eff}} t_{\text{tof}}}{2}\right\rVert^2
 $$
 
 ### 2.6 Wave-Space Direct-to-Contour, mmWave SAR & Mumford-Shah Level-Set Inversion
@@ -158,8 +169,29 @@ For civil terrain surveying (buildings, ditches, culverts) without point clouds:
 - **Piecewise-Smooth Mumford-Shah Level-Set Wave Inversion** (solving contours $\Gamma_k$ and hard CAD breaklines $K$ directly from Kirchhoff scattering $p_{\text{scat}}(\omega; h)$):
 
   $$
-  \min_{h, K} J(h, K) = \frac{1}{2}\left\| p_{\text{obs}}(\omega) - p_{\text{scat}}(\omega; h) \right\|_2^2 + \alpha \int_{\Omega \setminus K} |\nabla h|^2\, dx\, dy + \beta \cdot \text{Length}(K)
+  \min_{h, K} J(h, K) = \frac{1}{2}\left\lVert p_{\text{obs}}(\omega) - p_{\text{scat}}(\omega; h) \right\rVert_2^2 + \alpha \int_{\Omega \setminus K} |\nabla h|^2\, dx\, dy + \beta \cdot \text{Length}(K)
   $$
+
+### 2.7 Camera-Guided Edge-Locked Neural SDF & QEF Dual Contouring
+
+To stream lightweight CAD vector surfaces instead of dense meshes (`simulations/realtime_vector_engine.py`), the continuous Neural Signed Distance Field $f_\theta(x) = \text{SDF}(x)$ is trained with a camera-guided edge-locking loss and extracted via **Adaptive Quadtree + Quadratic Error Function (QEF) Dual Contouring**:
+
+$$
+E_{\text{QEF}}(v) = \sum_{k} \left( n_k \cdot (v - p_k) \right)^2 + \lambda_{\text{reg}} \lVert v - \bar{p} \rVert^2
+$$
+
+where $(p_k, n_k)$ are the zero-crossing Hermite intersections and surface normals along each adaptive cell edge, preserving razor-sharp $90^\circ$ building corners and curb breaklines without point-cloud decimation.
+
+### 2.8 Cross-Modal Failure-Mode Matrix
+
+| Environment / Challenge | Visual-Only SLAM | Standalone Acoustic | 79 GHz mmWave SAR | Unified Visuo-Acoustic 3DGS-SLAM |
+|---|---|---|---|---|
+| **Tempered Glass / Mirrors** | Fails (passes through / false reflection) | Locks ($\rho = 0.96$) | Partial (low-angle specular) | **Solved** (cyan acoustic anchor) |
+| **Blank Featureless Corridor** | Drifts (zero optical gradient) | Metric range anchor | Metric range anchor | **Solved** (acoustic disk prior) |
+| **Blackout / Dense Smoke** | Fails ($S_{\text{img}} \to 0$) | Works | Works (5–15 mm @ 100 ft) | **Solved** (Acoustic Flash $w_{\text{rgb}} \to 0$) |
+| **Walking Crowds / Dynamic** | Leaves static ghost artifacts | Doppler shift $\Delta f_d$ | Doppler shift $\Delta f_d$ | **Solved** (4D Dynamic Gaussians) |
+| **Blind T-Junctions (NLOS)** | Blind until corner rounded | 2nd-bounce echo | Multi-bounce clutter | **Solved** (NLOS Ghost Gaussians) |
+| **High-Voltage / Strong EMF** | Immune (optical) | Immune (PDM Faraday cans) | RF-shielded enclosure | **Solved** (zero magnetic force on air) |
 
 ---
 
@@ -190,10 +222,10 @@ $$
 **Solution:**
 
 $$
-\text{TL}_{\text{sp}} = 20\log_{10}(2 \times 30.48) = 20\log_{10}(60.96) = 35.70\text{ dB} \quad (\text{or } 59.36\text{ dB in } 100\text{ ft ref.})
+\text{TL}_{\text{sp, point}} = 40\log_{10}(30.48) = \mathbf{59.36\text{ dB}} \quad (\text{vs. } 20\log_{10}(2\times 30.48) = 35.70\text{ dB for an infinite planar wall})
 $$
 
-Using the paper's reference budget ($\text{TL}_{\text{sp}} = 59.36\text{ dB}$):
+Using the conservative point-target / corner-scatterer spreading loss ($\text{TL}_{\text{sp}} = 59.36\text{ dB}$):
 
 $$
 G_{\text{pc}} = 10\log_{10}(6000 \times 0.015) = 10\log_{10}(90) = \mathbf{+19.54\text{ dB}}
@@ -280,7 +312,7 @@ $$
 ---
 
 ### Problem 7: NLOS "Around-the-Corner" Hidden Hallway Depth
-**Given:** Primary wall at $d_{\text{wall}_1} = 8.00\text{ m}$, delayed 2nd-bounce echo at $t_{\text{nlos}} = 85\text{ ms}$, $c_0 = 343.33\text{ m/s}$.  
+**Given:** Primary wall at $d_{\text{wall1}} = 8.00\text{ m}$, delayed 2nd-bounce echo at $t_{\text{nlos}} = 85\text{ ms}$, $c_0 = 343.33\text{ m/s}$.  
 **Solution:**
 
 $$
@@ -288,7 +320,7 @@ L_{\text{total}} = \frac{343.33 \times 0.085}{2} = 14.59\text{ m}
 $$
 
 $$
-d_{\text{hidden}} = L_{\text{total}} - d_{\text{wall}_1} = 14.59 - 8.00 = \mathbf{6.59\text{ m}}
+d_{\text{hidden}} = L_{\text{total}} - d_{\text{wall1}} = 14.59 - 8.00 = \mathbf{6.59\text{ m}}
 $$
 
 **Impact:** Unfolds and maps 6.59 m of hidden corridor geometry around a blind corner before the camera has line-of-sight.

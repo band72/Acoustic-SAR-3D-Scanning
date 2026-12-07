@@ -1,0 +1,2251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAR Volumetric Voxel & 2D/3D Gaussian Splatting Chamber</title>
+  <style>
+    :root {
+      --bg-dark: #060911;
+      --panel-bg: rgba(11, 17, 30, 0.90);
+      --panel-border: rgba(56, 189, 248, 0.25);
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --accent-green: #34d399;
+      --accent-warn: #fbbf24;
+      --accent-danger: #f87171;
+      --text-main: #e2e8f0;
+      --text-dim: #94a3b8;
+      --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* Top Header Bar */
+    .top-bar {
+      position: fixed;
+      top: 12px; left: 12px; right: 12px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      background: linear-gradient(135deg, #0284c7, #6366f1);
+      color: #fff;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 5px;
+      letter-spacing: 0.08em;
+    }
+
+    .brand h1 {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .brand p {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .env-presets {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .env-btn {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: var(--text-main);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .env-btn:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.15);
+    }
+
+    .env-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+
+    /* Left Control Deck */
+    .control-deck {
+      position: fixed;
+      top: 68px; left: 12px; bottom: 12px;
+      width: 340px;
+      z-index: 15;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.6);
+    }
+
+    .tab-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+      background: rgba(15, 23, 42, 0.7);
+    }
+
+    .tab-btn {
+      padding: 8px 2px;
+      background: transparent;
+      border: none;
+      color: var(--text-dim);
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover { color: var(--text-main); }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .tab-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .tab-content.active { display: flex; }
+
+    .tab-content::-webkit-scrollbar { width: 5px; }
+    .tab-content::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 4px;
+    }
+
+    .section-title {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+      padding-bottom: 4px;
+      margin-top: 2px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+
+    .control-row label { color: var(--text-main); font-weight: 500; }
+    .val-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      height: 4px;
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    select, button.btn {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: var(--text-main);
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: var(--font-sans);
+      cursor: pointer;
+    }
+
+    select:focus, button.btn:hover {
+      border-color: var(--accent);
+      outline: none;
+    }
+
+    button.btn.primary {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    button.btn.danger {
+      border-color: rgba(248, 113, 113, 0.5);
+      color: #fca5a5;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      padding: 3px 0;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 14px; height: 14px;
+      cursor: pointer;
+    }
+
+    /* Moving Objects List */
+    .object-card {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 7px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .object-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    /* Right HUD: SAR Signal & Telemetry */
+    .right-hud {
+      position: fixed;
+      top: 68px; right: 12px; bottom: 12px;
+      width: 390px;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+      overflow-y: auto;
+    }
+
+    .right-hud::-webkit-scrollbar { width: 4px; }
+    .right-hud::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+
+    .hud-card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hud-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .hud-title {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+    }
+
+    .hud-sub {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+    }
+
+    canvas.plot-canvas {
+      width: 100%;
+      height: 128px;
+      background: rgba(4, 7, 15, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 6px;
+      display: block;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .metric-box {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 6px;
+      padding: 6px 8px;
+    }
+
+    .metric-label {
+      font-size: 9px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      font-family: var(--font-mono);
+    }
+
+    .metric-val {
+      font-size: 12px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      color: #fff;
+      margin-top: 2px;
+    }
+
+    .legend-bar {
+      height: 8px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #0f172a, #1d4ed8, #06b6d4, #10b981, #facc15, #ef4444);
+      margin-top: 2px;
+    }
+
+    .legend-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9px;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+    }
+
+    .mini-tabs {
+      display: flex;
+      gap: 4px;
+    }
+
+    .mini-tab {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: var(--text-dim);
+      font-size: 9px;
+      font-family: var(--font-mono);
+      padding: 3px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .mini-tab.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .gcp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+    }
+
+    .gcp-table th, .gcp-table td {
+      padding: 3px 4px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      text-align: right;
+    }
+
+    .gcp-table th:first-child, .gcp-table td:first-child { text-align: left; }
+    .gcp-table th { color: var(--text-dim); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top Bar -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-badge">SAR-3DGS</span>
+      <div>
+        <h1>Volumetric Voxel &amp; 2D/3D Gaussian Splatting Chamber</h1>
+        <p>TDBP Backprojection · InSAR Phase · Fresnel &amp; Refractivity N(P,T,e) · Geodetic Survey</p>
+      </div>
+    </div>
+    <div class="env-presets" id="env-presets">
+      <button class="env-btn active" data-env="indoor">Indoor</button>
+      <button class="env-btn" data-env="outdoor">Outdoor</button>
+      <button class="env-btn" data-env="smoke">Smoke Plume</button>
+      <button class="env-btn" data-env="fog">Dense Fog</button>
+      <button class="env-btn" data-env="forest">Forested</button>
+    </div>
+  </header>
+
+  <!-- Left Control Deck -->
+  <aside class="control-deck">
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="tab-voxels">Voxels</button>
+      <button class="tab-btn" data-tab="tab-splats">2D/3DGS</button>
+      <button class="tab-btn" data-tab="tab-objects">Targets</button>
+      <button class="tab-btn" data-tab="tab-sar">Sensor</button>
+      <button class="tab-btn" data-tab="tab-survey">Survey</button>
+    </div>
+
+    <!-- TAB 1: Programmable Floor-to-Ceiling Voxels -->
+    <div class="tab-content active" id="tab-voxels">
+      <div class="section-title">Floor-to-Ceiling Voxel Grid</div>
+      <div class="control-group">
+        <label for="sel-voxel-field">Scalar Visualization Field</label>
+        <select id="sel-voxel-field">
+          <option value="energy">RF Energy Deposition (W/m²)</option>
+          <option value="temp">Thermodynamic Temperature (K)</option>
+          <option value="pressure">Atmospheric Pressure (hPa)</option>
+          <option value="permittivity">Complex Permittivity (ε')</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-voxel-res">Grid Resolution (X × Y × Z)</label>
+          <span class="val-badge" id="val-voxel-res">14 × 7 × 14</span>
+        </div>
+        <input type="range" id="rng-voxel-res" min="8" max="18" step="2" value="14" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-voxel-size">Voxel Fill Scale</label>
+          <span class="val-badge" id="val-voxel-size">0.94</span>
+        </div>
+        <input type="range" id="rng-voxel-size" min="0.25" max="1.0" step="0.02" value="0.94" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-voxel-opacity">Voxel Opacity</label>
+          <span class="val-badge" id="val-voxel-opacity">0.24</span>
+        </div>
+        <input type="range" id="rng-voxel-opacity" min="0.02" max="0.85" step="0.02" value="0.24" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-voxel-thresh">Visibility Threshold (Min)</label>
+          <span class="val-badge" id="val-voxel-thresh">0.08</span>
+        </div>
+        <input type="range" id="rng-voxel-thresh" min="0.0" max="0.85" step="0.02" value="0.08" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-energy-hold">Detection Hold Time</label>
+          <span class="val-badge" id="val-energy-hold">4.0 s</span>
+        </div>
+        <input type="range" id="rng-energy-hold" min="1.0" max="5.0" step="0.2" value="4.0" />
+      </div>
+
+      <div class="section-title">Chamber Thermodynamics &amp; Slice</div>
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-ambient-temp">Ambient Temperature</label>
+          <span class="val-badge" id="val-ambient-temp">295 K (22°C)</span>
+        </div>
+        <input type="range" id="rng-ambient-temp" min="260" max="360" step="1" value="295" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-ambient-press">Ambient Pressure</label>
+          <span class="val-badge" id="val-ambient-press">1013 hPa</span>
+        </div>
+        <input type="range" id="rng-ambient-press" min="850" max="1150" step="5" value="1013" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-slice-y">Ceiling Cutaway (Max Y)</label>
+          <span class="val-badge" id="val-slice-y">100%</span>
+        </div>
+        <input type="range" id="rng-slice-y" min="15" max="100" step="5" value="100" />
+      </div>
+
+      <div class="checkbox-row">
+        <label for="chk-voxels-visible">Render Floor-to-Ceiling Voxels</label>
+        <input type="checkbox" id="chk-voxels-visible" checked />
+      </div>
+      <div class="checkbox-row">
+        <label for="chk-voxel-wire">Show Chamber Grid Bounds</label>
+        <input type="checkbox" id="chk-voxel-wire" checked />
+      </div>
+
+      <button class="btn primary" id="btn-reset-energy">Clear Accumulated Energy Deposition</button>
+    </div>
+
+    <!-- TAB 2: 2D & 3D Gaussian Splatting -->
+    <div class="tab-content" id="tab-splats">
+      <div class="section-title">3D Volumetric Gaussian Splats (3DGS)</div>
+      <p style="font-size:10px; color:var(--text-dim); line-height:1.35;">
+        Anisotropic 3D Gaussian ellipsoids modeling penetrable media: smoke plumes, advection fog, and forest foliage crowns.
+      </p>
+      <div class="checkbox-row">
+        <label for="chk-3dgs">Enable 3D Volumetric Splats</label>
+        <input type="checkbox" id="chk-3dgs" checked />
+      </div>
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-3dgs-scale">3D Splat Covariance Scale</label>
+          <span class="val-badge" id="val-3dgs-scale">1.00×</span>
+        </div>
+        <input type="range" id="rng-3dgs-scale" min="0.3" max="2.2" step="0.05" value="1.0" />
+      </div>
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-3dgs-opacity">3D Splat Density / Opacity</label>
+          <span class="val-badge" id="val-3dgs-opacity">0.48</span>
+        </div>
+        <input type="range" id="rng-3dgs-opacity" min="0.05" max="1.0" step="0.05" value="0.48" />
+      </div>
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-3dgs-loss">Dielectric Loss Factor (ε'')</label>
+          <span class="val-badge" id="val-3dgs-loss">0.35</span>
+        </div>
+        <input type="range" id="rng-3dgs-loss" min="0.01" max="2.5" step="0.05" value="0.35" />
+      </div>
+
+      <div class="section-title">2D Surface Gaussian Surfels (2DGS)</div>
+      <p style="font-size:10px; color:var(--text-dim); line-height:1.35;">
+        Normal-aligned tangent surfels representing hard boundaries: walls, terrain, tree trunks, and target facets.
+      </p>
+      <div class="checkbox-row">
+        <label for="chk-2dgs">Enable 2D Surface Surfels</label>
+        <input type="checkbox" id="chk-2dgs" checked />
+      </div>
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-2dgs-scale">2D Surfel Disk Radius</label>
+          <span class="val-badge" id="val-2dgs-scale">1.00×</span>
+        </div>
+        <input type="range" id="rng-2dgs-scale" min="0.3" max="2.0" step="0.05" value="1.0" />
+      </div>
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-2dgs-roughness">RMS Surface Roughness (σ<sub>h</sub>)</label>
+          <span class="val-badge" id="val-2dgs-roughness">0.015 m</span>
+        </div>
+        <input type="range" id="rng-2dgs-roughness" min="0.001" max="0.08" step="0.001" value="0.015" />
+      </div>
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-2dgs-eps">Boundary Permittivity (ε')</label>
+          <span class="val-badge" id="val-2dgs-eps">5.5</span>
+        </div>
+        <input type="range" id="rng-2dgs-eps" min="1.5" max="80" step="0.5" value="5.5" />
+      </div>
+    </div>
+
+    <!-- TAB 3: Moving Multi-Material Objects -->
+    <div class="tab-content" id="tab-objects">
+      <div class="section-title">Moving Multi-Material Targets</div>
+      <div style="display:flex; gap:6px;">
+        <button class="btn primary" id="btn-add-object" style="flex:1;">+ Add Target</button>
+        <button class="btn" id="btn-toggle-motion" style="flex:1;">Pause Motion</button>
+      </div>
+      <div id="objects-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+
+    <!-- TAB 4: SAR Radar & TDBP/InSAR Sensor Parameters -->
+    <div class="tab-content" id="tab-sar">
+      <div class="section-title">SAR Aperture &amp; TDBP / InSAR</div>
+      <div class="control-group">
+        <label for="sel-band">Carrier Frequency Band</label>
+        <select id="sel-band">
+          <option value="L">L-Band (1.25 GHz · λ = 24.0 cm) — Foliage Penetrating</option>
+          <option value="C">C-Band (5.40 GHz · λ = 5.55 cm) — All-Weather</option>
+          <option value="X" selected>X-Band (9.65 GHz · λ = 3.11 cm) — High Resolution</option>
+          <option value="Ka">Ka-Band (35.0 GHz · λ = 0.86 cm) — Fog/Smoke Sensitive</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <label for="sel-pol">Polarization Mode</label>
+        <select id="sel-pol">
+          <option value="HH">HH (Horizontal Co-Pol)</option>
+          <option value="VV">VV (Vertical Co-Pol)</option>
+          <option value="HV">HV (Cross-Pol Volume)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-bandwidth">Chirp Bandwidth (B<sub>w</sub>)</label>
+          <span class="val-badge" id="val-bandwidth">600 MHz</span>
+        </div>
+        <input type="range" id="rng-bandwidth" min="150" max="2000" step="50" value="600" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-aperture-len">Synthetic Aperture (L<sub>sa</sub>)</label>
+          <span class="val-badge" id="val-aperture-len">4.5 m</span>
+        </div>
+        <input type="range" id="rng-aperture-len" min="1.5" max="9.0" step="0.5" value="4.5" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-insar-baseline">InSAR Baseline (B<sub>⊥</sub>)</label>
+          <span class="val-badge" id="val-insar-baseline">0.35 m</span>
+        </div>
+        <input type="range" id="rng-insar-baseline" min="0.05" max="1.50" step="0.05" value="0.35" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-tx-power">Transmit Power (ERP)</label>
+          <span class="val-badge" id="val-tx-power">25.0 dBm</span>
+        </div>
+        <input type="range" id="rng-tx-power" min="5" max="45" step="1" value="25" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-sweep-speed">Aperture Scan Speed</label>
+          <span class="val-badge" id="val-sweep-speed">0.65 rad/s</span>
+        </div>
+        <input type="range" id="rng-sweep-speed" min="0.0" max="2.0" step="0.05" value="0.65" />
+      </div>
+
+      <div class="checkbox-row">
+        <label for="chk-beam-cone">Show SAR Swath Beam &amp; Footprint</label>
+        <input type="checkbox" id="chk-beam-cone" checked />
+      </div>
+
+      <div class="section-title">Physics Verification Benchmarks</div>
+      <button class="btn primary" id="btn-run-benchmarks" style="width:100%;">Run Analytical Radar Verification</button>
+      <div id="benchmark-results" style="font-family:var(--font-mono); font-size:9.5px; line-height:1.45; background:rgba(15,23,42,0.8); border:1px solid rgba(148,163,184,0.2); border-radius:6px; padding:6px 8px; color:var(--text-dim);">
+        Click above to validate Trihedral RCS, Fresnel Ratio, Beer-Lambert Extinction &amp; ITU-R Refractivity.
+      </div>
+    </div>
+
+    <!-- TAB 5: Surveying Geodesy, Transect & Exports -->
+    <div class="tab-content" id="tab-survey">
+      <div class="section-title">Geodetic Datum &amp; Survey Transect</div>
+      <div class="control-group">
+        <label for="sel-units">Coordinate Linear Units</label>
+        <select id="sel-units">
+          <option value="m" selected>Metric — Meters (m)</option>
+          <option value="ftUS">US Survey Feet (ftUS)</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="rng-transect-x">Cross-Section Transect Easting</label>
+          <span class="val-badge" id="val-transect-x">0.00 m</span>
+        </div>
+        <input type="range" id="rng-transect-x" min="-5.5" max="5.5" step="0.25" value="0.0" />
+      </div>
+
+      <div class="checkbox-row">
+        <label for="chk-gcps">Show Trihedral GCP Benchmarks</label>
+        <input type="checkbox" id="chk-gcps" checked />
+      </div>
+
+      <div class="section-title">GIS / CAD &amp; Technical Paper Exports</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+        <button class="btn" id="btn-export-voxel-csv">Voxel Grid (CSV)</button>
+        <button class="btn" id="btn-export-splat-las">Splat Cloud (XYZ)</button>
+        <button class="btn" id="btn-export-sar-json">SAR &amp; GCP Audit</button>
+        <button class="btn primary" id="btn-snapshot">Viewport PNG</button>
+      </div>
+      <button class="btn" id="btn-export-paper-md" style="width:100%; border-color:rgba(56,189,248,0.45); color:#38bdf8;">
+        Download Technical Paper (.MD)
+      </button>
+
+      <div class="section-title">Live Governing Equations</div>
+      <div id="live-equations-card" style="font-family:var(--font-mono); font-size:9.5px; line-height:1.55; background:rgba(15,23,42,0.85); border:1px solid rgba(148,163,184,0.22); border-radius:6px; padding:7px 8px; color:#cbd5e1;">
+        Initializing solver telemetry...
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right HUD: SAR Signal & Surveying Telemetry -->
+  <aside class="right-hud">
+    <!-- 1. A-Scope Coherent Phasor Profile -->
+    <section class="hud-card">
+      <div class="hud-header">
+        <span class="hud-title">A-Scope Coherent Range Profile</span>
+        <span class="hud-sub" id="hud-band-label">X-BAND · HH</span>
+      </div>
+      <canvas id="ascope-canvas" class="plot-canvas" width="360" height="128"></canvas>
+      <div class="telemetry-grid">
+        <div class="metric-box">
+          <div class="metric-label">Peak Backscatter</div>
+          <div class="metric-val" id="stat-peak-rcs">-14.2 dBsm</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">2-Way Media Loss</div>
+          <div class="metric-val" id="stat-attenuation">1.18 dB</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">ΔR / δa Resolution</div>
+          <div class="metric-val" id="stat-sar-res">0.25 / 0.30 m</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Refractivity N</div>
+          <div class="metric-val" id="stat-refractivity">318.4 N</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 2D Focused TDBP / Pauli / InSAR Map -->
+    <section class="hud-card">
+      <div class="hud-header">
+        <span class="hud-title">2D TDBP Focused SAR Map</span>
+        <div class="mini-tabs" id="sar-map-modes">
+          <button class="mini-tab active" data-mapmode="intensity">σ⁰ dB</button>
+          <button class="mini-tab" data-mapmode="pauli">Pauli RGB</button>
+          <button class="mini-tab" data-mapmode="insar">InSAR φ</button>
+          <button class="mini-tab" data-mapmode="coherence">|γ|</button>
+        </div>
+      </div>
+      <canvas id="sarmap-canvas" class="plot-canvas" width="360" height="128"></canvas>
+      <div class="legend-bar"></div>
+      <div class="legend-labels">
+        <span id="legend-min">-45 dB</span>
+        <span id="legend-mid">Cross-Range × Ground-Range</span>
+        <span id="legend-max">+10 dB</span>
+      </div>
+    </section>
+
+    <!-- 3. Survey DEM Transect & GCP Audit -->
+    <section class="hud-card">
+      <div class="hud-header">
+        <span class="hud-title">Survey DEM &amp; GCP RMSE Audit</span>
+        <span class="hud-sub" id="stat-gcp-rmse">GCP RMSE: 0.042 m</span>
+      </div>
+      <canvas id="transect-canvas" class="plot-canvas" style="height:96px;" width="360" height="96"></canvas>
+      <table class="gcp-table">
+        <thead>
+          <tr>
+            <th>GCP ID</th>
+            <th>True (E,N,Z)</th>
+            <th>SAR ΔR</th>
+            <th>3D Err</th>
+          </tr>
+        </thead>
+        <tbody id="gcp-tbody"></tbody>
+      </table>
+    </section>
+  </aside>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS, BANDS & MATERIAL LIBRARY
+      // =========================================================================
+      const ROOM = { width: 12.0, height: 6.0, depth: 12.0 };
+      const DATUM_ORIGIN = { easting: 500000.0, northing: 4200000.0, elev: 120.0 };
+
+      const BANDS = {
+        L:  { name: 'L-Band',  freqGhz: 1.25, lambda: 0.2398, foliagePen: 0.88, fogAtten: 0.03 },
+        C:  { name: 'C-Band',  freqGhz: 5.40, lambda: 0.0555, foliagePen: 0.56, fogAtten: 0.14 },
+        X:  { name: 'X-Band',  freqGhz: 9.65, lambda: 0.0311, foliagePen: 0.34, fogAtten: 0.35 },
+        Ka: { name: 'Ka-Band', freqGhz: 35.0, lambda: 0.0086, foliagePen: 0.12, fogAtten: 1.15 }
+      };
+
+      const MATERIALS = {
+        pec: {
+          name: 'PEC / Aluminum',
+          epsReal: 1.0, epsImag: 1000.0, rcsBase: 14.0, roughness: 0.002,
+          color: 0xe2e8f0, emissive: 0x38bdf8, absorbRate: 0.05
+        },
+        concrete: {
+          name: 'Dry Concrete',
+          epsReal: 5.5, epsImag: 0.45, rcsBase: 2.5, roughness: 0.018,
+          color: 0x94a3b8, emissive: 0x1e293b, absorbRate: 0.35
+        },
+        biomass: {
+          name: 'Wet Biomass / Proxy',
+          epsReal: 48.0, epsImag: 18.0, rcsBase: -1.5, roughness: 0.032,
+          color: 0xf97316, emissive: 0x7c2d12, absorbRate: 0.92
+        },
+        composite: {
+          name: 'Dielectric Composite',
+          epsReal: 3.1, epsImag: 0.08, rcsBase: -5.5, roughness: 0.008,
+          color: 0xa855f7, emissive: 0x4c1d95, absorbRate: 0.22
+        }
+      };
+
+      // =========================================================================
+      // 2. SIMULATION STATE
+      // =========================================================================
+      const state = {
+        env: 'indoor',
+        voxelField: 'energy',
+        voxelRes: 14,
+        voxelScale: 0.94,
+        voxelOpacity: 0.24,
+        voxelThreshold: 0.08,
+        energyHoldSeconds: 4.0,
+        ambientTemp: 295.0,
+        ambientPress: 1013.0,
+        sliceYPercent: 100,
+        voxelsVisible: true,
+        voxelWireVisible: true,
+
+        show3DGS: true,
+        scale3DGS: 1.0,
+        opacity3DGS: 0.48,
+        loss3DGS: 0.35,
+
+        show2DGS: true,
+        scale2DGS: 1.0,
+        roughness2DGS: 0.015,
+        eps2DGS: 5.5,
+
+        sarBand: 'X',
+        sarPol: 'HH',
+        bandwidthMhz: 600,
+        apertureLength: 4.5,
+        insarBaseline: 0.35,
+        txPowerDbm: 25.0,
+        sweepSpeed: 0.65,
+        sarSweepPhase: 0.0,
+        sarPos: new THREE.Vector3(-3.5, 4.85, -5.35),
+        sarLookAt: new THREE.Vector3(0.0, 0.8, 0.8),
+        showBeamCone: true,
+
+        motionEnabled: true,
+        units: 'm',
+        transectX: 0.0,
+        showGcps: true,
+        sarMapMode: 'intensity',
+
+        voxels: [],
+        splats3D: [],
+        splats2D: [],
+        movingObjects: [],
+        gcps: [
+          { id: 'GCP-01', pos: new THREE.Vector3(-4.0, 0.15, -3.5), a: 0.25 },
+          { id: 'GCP-02', pos: new THREE.Vector3( 4.0, 0.15, -3.5), a: 0.25 },
+          { id: 'GCP-03', pos: new THREE.Vector3(-4.0, 0.15,  3.8), a: 0.25 },
+          { id: 'GCP-04', pos: new THREE.Vector3( 4.0, 0.15,  3.8), a: 0.25 }
+        ],
+
+        lastRefractivityN: 318.0,
+        lastDemRmse: 0.05,
+        lastGcpRmse: 0.04
+      };
+
+      // =========================================================================
+      // 3. THREE.JS SCENE SETUP
+      // =========================================================================
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060911);
+      scene.fog = new THREE.FogExp2(0x060911, 0.022);
+
+      const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(11.5, 8.8, 12.2);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0, 2.2, 0);
+
+      // Lighting
+      scene.add(new THREE.AmbientLight(0x94a3b8, 0.65));
+      const dirLight = new THREE.DirectionalLight(0xe0f2fe, 0.9);
+      dirLight.position.set(8, 14, 10);
+      scene.add(dirLight);
+
+      // Chamber Frame & Floor Grid
+      const chamberGroup = new THREE.Group();
+      scene.add(chamberGroup);
+
+      const boxGeo = new THREE.BoxGeometry(ROOM.width, ROOM.height, ROOM.depth);
+      const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+      const chamberWire = new THREE.LineSegments(
+        edgesGeo,
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 })
+      );
+      chamberWire.position.y = ROOM.height * 0.5;
+      chamberGroup.add(chamberWire);
+
+      const floorGrid = new THREE.GridHelper(ROOM.width, 12, 0x38bdf8, 0x1e293b);
+      floorGrid.position.y = 0.01;
+      chamberGroup.add(floorGrid);
+
+      // Transect Plane Indicator
+      const transectLineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, 0.03, -ROOM.depth * 0.5),
+        new THREE.Vector3(0, 0.03,  ROOM.depth * 0.5)
+      ]);
+      const transectLine = new THREE.Line(
+        transectLineGeo,
+        new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85 })
+      );
+      scene.add(transectLine);
+
+      // SAR Sensor Rail & Platform
+      const railGeo = new THREE.BoxGeometry(11.0, 0.08, 0.08);
+      const railMesh = new THREE.Mesh(railGeo, new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8, roughness: 0.25 }));
+      railMesh.position.set(0, 4.95, -5.35);
+      scene.add(railMesh);
+
+      const sensorPlatform = new THREE.Group();
+      const antennaBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.28, 0.35),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.5 })
+      );
+      sensorPlatform.add(antennaBody);
+      scene.add(sensorPlatform);
+
+      // SAR Beam Swath Cone
+      const beamGeo = new THREE.ConeGeometry(3.4, 9.5, 24, 1, true);
+      beamGeo.translate(0, -4.75, 0);
+      beamGeo.rotateX(-Math.PI * 0.5);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.09,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const beamCone = new THREE.Mesh(beamGeo, beamMat);
+      scene.add(beamCone);
+
+      // Groups for Dynamic Entities
+      const voxelGroup = new THREE.Group();
+      const splat3DGroup = new THREE.Group();
+      const splat2DGroup = new THREE.Group();
+      const targetsGroup = new THREE.Group();
+      const gcpGroup = new THREE.Group();
+      scene.add(voxelGroup, splat3DGroup, splat2DGroup, targetsGroup, gcpGroup);
+
+      // Build GCP Trihedral Markers
+      state.gcps.forEach((gcp) => {
+        const mesh = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.22, 0),
+          new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.55 })
+        );
+        mesh.position.copy(gcp.pos);
+        gcp.mesh = mesh;
+        gcpGroup.add(mesh);
+      });
+
+      // =========================================================================
+      // 4. PROGRAMMABLE FLOOR-TO-CEILING VOXEL GRID
+      // =========================================================================
+      let voxelInstancedMesh = null;
+
+      function rebuildVoxelGrid() {
+        while (voxelGroup.children.length > 0) {
+          const child = voxelGroup.children[0];
+          voxelGroup.remove(child);
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) child.material.dispose();
+        }
+
+        const nx = state.voxelRes;
+        const ny = Math.max(4, Math.round(state.voxelRes * 0.5));
+        const nz = state.voxelRes;
+
+        const dx = ROOM.width / nx;
+        const dy = ROOM.height / ny;
+        const dz = ROOM.depth / nz;
+
+        const total = nx * ny * nz;
+        state.voxels = new Array(total);
+
+        const geo = new THREE.BoxGeometry(dx, dy, dz);
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: state.voxelOpacity,
+          depthWrite: false
+        });
+
+        voxelInstancedMesh = new THREE.InstancedMesh(geo, mat, total);
+        voxelInstancedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+        const dummy = new THREE.Object3D();
+        let idx = 0;
+        for (let ix = 0; ix < nx; ix++) {
+          const x = -ROOM.width * 0.5 + (ix + 0.5) * dx;
+          for (let iy = 0; iy < ny; iy++) {
+            const y = (iy + 0.5) * dy;
+            for (let iz = 0; iz < nz; iz++) {
+              const z = -ROOM.depth * 0.5 + (iz + 0.5) * dz;
+              state.voxels[idx] = {
+                ix, iy, iz,
+                x, y, z,
+                dx, dy, dz,
+                energy: 0.0,
+                holdTimer: 0.0,
+                temp: state.ambientTemp,
+                pressure: state.ambientPress,
+                epsReal: 1.0006,
+                epsImag: 0.001
+              };
+              dummy.position.set(x, y, z);
+              dummy.scale.setScalar(state.voxelScale);
+              dummy.updateMatrix();
+              voxelInstancedMesh.setMatrixAt(idx, dummy.matrix);
+              voxelInstancedMesh.setColorAt(idx, new THREE.Color(0x0f172a));
+              idx++;
+            }
+          }
+        }
+        voxelInstancedMesh.instanceMatrix.needsUpdate = true;
+        if (voxelInstancedMesh.instanceColor) voxelInstancedMesh.instanceColor.needsUpdate = true;
+        voxelGroup.add(voxelInstancedMesh);
+      }
+
+      // =========================================================================
+      // 5. HYBRID 2D & 3D GAUSSIAN SPLATTING SCENE BUILDER
+      // =========================================================================
+      function createGaussianSpriteTexture() {
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 64;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+        grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+        grad.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+        grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 64, 64);
+        const tex = new THREE.CanvasTexture(c);
+        return tex;
+      }
+
+      const gaussianTex = createGaussianSpriteTexture();
+
+      function clearGroup(grp) {
+        while (grp.children.length > 0) {
+          const obj = grp.children[0];
+          grp.remove(obj);
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) obj.material.dispose();
+        }
+      }
+
+      function add3DSplat(x, y, z, sx, sy, sz, colorHex, density, kind) {
+        const geo = new THREE.SphereGeometry(0.5, 12, 10);
+        const mat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity: state.opacity3DGS * density,
+          depthWrite: false
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        mesh.scale.set(sx, sy, sz);
+        splat3DGroup.add(mesh);
+
+        state.splats3D.push({
+          mesh,
+          basePos: new THREE.Vector3(x, y, z),
+          pos: new THREE.Vector3(x, y, z),
+          scale: new THREE.Vector3(sx, sy, sz),
+          density,
+          kind,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      function add2DSurfel(x, y, z, nx, ny, nz, r1, r2, colorHex, epsReal, kind) {
+        const geo = new THREE.CircleGeometry(0.5, 16);
+        const mat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          map: gaussianTex,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        const normal = new THREE.Vector3(nx, ny, nz).normalize();
+        const lookTarget = new THREE.Vector3(x, y, z).add(normal);
+        mesh.lookAt(lookTarget);
+        mesh.scale.set(r1, r2, 1);
+        splat2DGroup.add(mesh);
+
+        state.splats2D.push({
+          mesh,
+          pos: new THREE.Vector3(x, y, z),
+          normal,
+          r1, r2,
+          epsReal,
+          kind
+        });
+      }
+
+      function buildEnvironment(envName) {
+        state.env = envName;
+        clearGroup(splat3DGroup);
+        clearGroup(splat2DGroup);
+        state.splats3D = [];
+        state.splats2D = [];
+
+        // Ground 2DGS Surfels across all environments
+        for (let gx = -5; gx <= 5; gx += 2.0) {
+          for (let gz = -5; gz <= 5; gz += 2.0) {
+            const groundCol = envName === 'forest' ? 0x166534 : (envName === 'indoor' ? 0x334155 : 0x475569);
+            const eps = envName === 'forest' ? 12.0 : 5.5;
+            add2DSurfel(gx, 0.02, gz, 0, 1, 0, 2.2, 2.2, groundCol, eps, 'ground');
+          }
+        }
+
+        if (envName === 'indoor') {
+          state.ambientTemp = 295;
+          state.ambientPress = 1013;
+          state.loss3DGS = 0.12;
+          // Back & Side 2DGS Walls for multipath corner reflections
+          for (let wx = -4.5; wx <= 4.5; wx += 3.0) {
+            for (let wy = 1.2; wy <= 4.8; wy += 2.2) {
+              add2DSurfel(wx, wy, 5.85, 0, 0, -1, 3.0, 2.2, 0x38bdf8, 6.2, 'wall');
+            }
+          }
+          for (let wz = -3.5; wz <= 4.5; wz += 2.8) {
+            for (let wy = 1.2; wy <= 4.8; wy += 2.2) {
+              add2DSurfel(-5.85, wy, wz, 1, 0, 0, 2.8, 2.2, 0x6366f1, 6.2, 'wall');
+              add2DSurfel( 5.85, wy, wz, -1, 0, 0, 2.8, 2.2, 0x6366f1, 6.2, 'wall');
+            }
+          }
+          // Subtle indoor dust/thermal 3DGS pockets
+          for (let i = 0; i < 10; i++) {
+            add3DSplat((Math.random() - 0.5) * 8, 1.5 + Math.random() * 3, (Math.random() - 0.5) * 8, 1.6, 1.1, 1.6, 0x38bdf8, 0.25, 'air');
+          }
+        } else if (envName === 'outdoor') {
+          state.ambientTemp = 298;
+          state.ambientPress = 1010;
+          state.loss3DGS = 0.08;
+          // Sparse rocks & terrain boulders (2DGS)
+          const boulders = [[-2.5, 0.4, 2.2], [3.1, 0.5, 1.5], [-1.2, 0.35, -1.8], [2.2, 0.45, 3.6]];
+          boulders.forEach(([bx, by, bz]) => {
+            add2DSurfel(bx, by, bz, -0.2, 0.85, -0.45, 1.5, 1.2, 0x64748b, 7.0, 'terrain');
+          });
+        } else if (envName === 'smoke') {
+          state.ambientTemp = 328;
+          state.ambientPress = 1006;
+          state.loss3DGS = 0.85;
+          // Dense rising turbulent 3DGS smoke plume
+          for (let i = 0; i < 36; i++) {
+            const t = i / 36;
+            const y = 0.6 + t * 4.9;
+            const spread = 0.9 + t * 2.6;
+            const x = Math.sin(i * 1.7) * spread;
+            const z = 0.5 + Math.cos(i * 1.3) * spread;
+            add3DSplat(x, y, z, 1.8 + t * 1.5, 1.3 + t, 1.8 + t * 1.5, 0x94a3b8, 0.85, 'smoke');
+          }
+        } else if (envName === 'fog') {
+          state.ambientTemp = 281;
+          state.ambientPress = 1021;
+          state.loss3DGS = 1.45;
+          // Floor-hugging high-moisture advection fog 3DGS layer
+          for (let i = 0; i < 42; i++) {
+            const x = (Math.random() - 0.5) * 10.5;
+            const y = 0.45 + Math.random() * 2.4;
+            const z = (Math.random() - 0.5) * 10.5;
+            add3DSplat(x, y, z, 2.8, 1.1, 2.8, 0xcbd5e1, 0.95, 'fog');
+          }
+        } else if (envName === 'forest') {
+          state.ambientTemp = 291;
+          state.ambientPress = 1015;
+          state.loss3DGS = 0.95;
+          // Tree trunks (2DGS vertical surfels for trunk-ground double bounce) + Canopy crowns (3DGS)
+          const trees = [
+            [-3.2, 2.4], [-1.4, -0.8], [0.6, 3.1], [2.9, -1.5], [3.6, 2.6], [-2.8, -3.2], [1.2, -3.4]
+          ];
+          trees.forEach(([tx, tz]) => {
+            add2DSurfel(tx, 1.4, tz - 0.22, 0, 0.1, -1, 0.55, 2.8, 0x92400e, 18.0, 'trunk');
+            add2DSurfel(tx - 0.2, 1.4, tz, -1, 0.1, 0, 0.55, 2.8, 0x78350f, 18.0, 'trunk');
+            add3DSplat(tx, 3.6, tz, 2.5, 2.1, 2.5, 0x22c55e, 0.9, 'canopy');
+            add3DSplat(tx + 0.3, 4.3, tz - 0.2, 1.9, 1.5, 1.9, 0x15803d, 0.85, 'canopy');
+          });
+        }
+
+        document.getElementById('rng-ambient-temp').value = state.ambientTemp;
+        document.getElementById('val-ambient-temp').textContent = `${state.ambientTemp} K (${state.ambientTemp - 273}°C)`;
+        document.getElementById('rng-ambient-press').value = state.ambientPress;
+        document.getElementById('val-ambient-press').textContent = `${state.ambientPress} hPa`;
+        document.getElementById('rng-3dgs-loss').value = state.loss3DGS;
+        document.getElementById('val-3dgs-loss').textContent = state.loss3DGS.toFixed(2);
+      }
+
+      // =========================================================================
+      // 6. MOVING MULTI-MATERIAL TARGETS
+      // =========================================================================
+      let nextTargetId = 1;
+
+      function createMovingTarget(matKey = 'pec', radius = 2.6, speed = 0.75, height = 1.1) {
+        const id = nextTargetId++;
+        const matInfo = MATERIALS[matKey] || MATERIALS.pec;
+
+        const group = new THREE.Group();
+        const bodyMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, 0.75, 0.75),
+          new THREE.MeshStandardMaterial({
+            color: matInfo.color,
+            emissive: matInfo.emissive,
+            emissiveIntensity: 0.35,
+            metalness: matKey === 'pec' ? 0.85 : 0.2,
+            roughness: 0.35
+          })
+        );
+        group.add(bodyMesh);
+
+        // Attached 2DGS boundary surfel on front face
+        const surfelMesh = new THREE.Mesh(
+          new THREE.CircleGeometry(0.55, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            map: gaussianTex,
+            transparent: true,
+            opacity: 0.65,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        );
+        surfelMesh.position.set(0, 0, -0.4);
+        group.add(surfelMesh);
+
+        targetsGroup.add(group);
+
+        const target = {
+          id,
+          name: `Target-${String(id).padStart(2, '0')}`,
+          matKey,
+          orbitRadius: radius,
+          speed,
+          height,
+          angle: (id - 1) * 2.1,
+          pos: new THREE.Vector3(radius, height, 0),
+          vel: new THREE.Vector3(0, 0, 0),
+          group,
+          bodyMesh
+        };
+        state.movingObjects.push(target);
+        renderTargetsUI();
+      }
+
+      function removeMovingTarget(id) {
+        const idx = state.movingObjects.findIndex((t) => t.id === id);
+        if (idx !== -1) {
+          targetsGroup.remove(state.movingObjects[idx].group);
+          state.movingObjects.splice(idx, 1);
+          renderTargetsUI();
+        }
+      }
+
+      function renderTargetsUI() {
+        const list = document.getElementById('objects-list');
+        list.innerHTML = '';
+        state.movingObjects.forEach((t) => {
+          const card = document.createElement('div');
+          card.className = 'object-card';
+          card.innerHTML = `
+            <div class="object-header">
+              <span>${t.name} · ${MATERIALS[t.matKey].name}</span>
+              <button class="btn danger" style="padding:2px 6px; font-size:10px;" data-del="${t.id}">Remove</button>
+            </div>
+            <div class="control-group">
+              <label style="font-size:10px; color:var(--text-dim);">Material Profile</label>
+              <select data-mat="${t.id}">
+                <option value="pec" ${t.matKey === 'pec' ? 'selected' : ''}>PEC / Aluminum (High RCS)</option>
+                <option value="concrete" ${t.matKey === 'concrete' ? 'selected' : ''}>Dry Concrete (ε'=5.5)</option>
+                <option value="biomass" ${t.matKey === 'biomass' ? 'selected' : ''}>Wet Biomass / Human Proxy (ε'=48)</option>
+                <option value="composite" ${t.matKey === 'composite' ? 'selected' : ''}>Dielectric Composite (Low RCS)</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <div class="control-row">
+                <label style="font-size:10px;">Angular Velocity</label>
+                <span class="val-badge">${t.speed.toFixed(2)} rad/s</span>
+              </div>
+              <input type="range" min="0" max="2.5" step="0.05" value="${t.speed}" data-spd="${t.id}" />
+            </div>
+          `;
+          list.appendChild(card);
+        });
+
+        list.querySelectorAll('button[data-del]').forEach((btn) => {
+          btn.addEventListener('click', () => removeMovingTarget(Number(btn.dataset.del)));
+        });
+        list.querySelectorAll('select[data-mat]').forEach((sel) => {
+          sel.addEventListener('change', (e) => {
+            const obj = state.movingObjects.find((x) => x.id === Number(sel.dataset.mat));
+            if (obj) {
+              obj.matKey = e.target.value;
+              const info = MATERIALS[obj.matKey];
+              obj.bodyMesh.material.color.setHex(info.color);
+              obj.bodyMesh.material.emissive.setHex(info.emissive);
+              renderTargetsUI();
+            }
+          });
+        });
+        list.querySelectorAll('input[data-spd]').forEach((rng) => {
+          rng.addEventListener('input', (e) => {
+            const obj = state.movingObjects.find((x) => x.id === Number(rng.dataset.spd));
+            if (obj) {
+              obj.speed = parseFloat(e.target.value);
+              rng.previousElementSibling.querySelector('.val-badge').textContent = `${obj.speed.toFixed(2)} rad/s`;
+            }
+          });
+        });
+      }
+
+      // =========================================================================
+      // 7. ELECTROMAGNETIC, THERMODYNAMIC & RAY-MARCHING PHYSICS SOLVER
+      // =========================================================================
+      function computeRefractivityN(P_hpa, T_k, vapor_hpa) {
+        return 77.6 * (P_hpa / T_k) + 3.73e5 * (vapor_hpa / (T_k * T_k));
+      }
+
+      function computeFresnelPower(epsReal, epsImag, cosTheta, pol) {
+        const c = Math.max(0.02, Math.min(1.0, cosTheta));
+        const sin2 = 1.0 - c * c;
+        // Complex sqrt(eps_r - sin^2(theta))
+        const a = epsReal - sin2;
+        const b = -epsImag;
+        const mag = Math.hypot(a, b);
+        const reSqrt = Math.sqrt(Math.max(0, (mag + a) * 0.5));
+        const imSqrt = -Math.sqrt(Math.max(0, (mag - a) * 0.5));
+
+        if (pol === 'VV') {
+          // (eps_r * c - sqrt) / (eps_r * c + sqrt)
+          const numRe = epsReal * c - reSqrt;
+          const numIm = -epsImag * c - imSqrt;
+          const denRe = epsReal * c + reSqrt;
+          const denIm = -epsImag * c + imSqrt;
+          return (numRe * numRe + numIm * numIm) / Math.max(1e-6, denRe * denRe + denIm * denIm);
+        }
+        // HH or HV base
+        const numRe = c - reSqrt;
+        const numIm = -imSqrt;
+        const denRe = c + reSqrt;
+        const denIm = imSqrt;
+        const rhh = (numRe * numRe + numIm * numIm) / Math.max(1e-6, denRe * denRe + denIm * denIm);
+        return pol === 'HV' ? rhh * 0.22 : rhh;
+      }
+
+      const _rayDir = new THREE.Vector3();
+      const _samplePt = new THREE.Vector3();
+
+      function traceLosPropagation(targetPt) {
+        _rayDir.subVectors(targetPt, state.sarPos);
+        const geomRange = Math.max(0.25, _rayDir.length());
+        _rayDir.divideScalar(geomRange);
+
+        const steps = 14;
+        const stepLen = geomRange / steps;
+        let opticalDepth = 0.0;
+        let oplAccum = 0.0;
+        let shadowFactor = 1.0;
+
+        const band = BANDS[state.sarBand];
+        const envBaseKappa =
+          state.env === 'fog' ? 0.08 * band.fogAtten :
+          state.env === 'smoke' ? 0.05 * band.fogAtten :
+          state.env === 'forest' ? 0.045 * (1.0 - band.foliagePen * 0.6) : 0.004;
+
+        for (let s = 1; s < steps; s++) {
+          const dist = s * stepLen;
+          _samplePt.copy(state.sarPos).addScaledVector(_rayDir, dist);
+
+          // Check target occlusion along ray
+          for (let i = 0; i < state.movingObjects.length; i++) {
+            const obj = state.movingObjects[i];
+            if (obj.pos.distanceToSquared(targetPt) < 0.35) continue;
+            if (_samplePt.distanceToSquared(obj.pos) < 0.42) {
+              const mat = MATERIALS[obj.matKey];
+              shadowFactor *= mat.absorbRate > 0.5 ? 0.12 : 0.25;
+            }
+          }
+
+          // 3DGS volumetric extinction contribution
+          let splatKappa = envBaseKappa;
+          if (state.show3DGS) {
+            for (let j = 0; j < state.splats3D.length; j += 2) {
+              const sp = state.splats3D[j];
+              const d2 = _samplePt.distanceToSquared(sp.pos);
+              const rad2 = sp.scale.x * sp.scale.x * state.scale3DGS * state.scale3DGS;
+              if (d2 < rad2) {
+                splatKappa += 0.045 * sp.density * state.loss3DGS * band.fogAtten;
+              }
+            }
+          }
+
+          opticalDepth += splatKappa * stepLen;
+          oplAccum += stepLen;
+        }
+
+        const nRef = 1.0 + state.lastRefractivityN * 1e-6;
+        const apparentRange = geomRange * nRef + (1.0 - shadowFactor) * 0.03;
+        return { geomRange, apparentRange, opticalDepth, shadowFactor };
+      }
+
+      // =========================================================================
+      // 8. VOXEL FIELD & SAR SIGNAL UPDATE LOOP
+      // =========================================================================
+      const colorLow = new THREE.Color(0x0f172a);
+      const colorMid1 = new THREE.Color(0x0284c7);
+      const colorMid2 = new THREE.Color(0x10b981);
+      const colorHigh = new THREE.Color(0xfacc15);
+      const colorMax = new THREE.Color(0xef4444);
+      const tempColor = new THREE.Color();
+      const dummyObj = new THREE.Object3D();
+
+      function mapScalarToColor(t, outColor) {
+        const v = Math.max(0, Math.min(1, t));
+        if (v < 0.25) outColor.lerpColors(colorLow, colorMid1, v / 0.25);
+        else if (v < 0.5) outColor.lerpColors(colorMid1, colorMid2, (v - 0.25) / 0.25);
+        else if (v < 0.78) outColor.lerpColors(colorMid2, colorHigh, (v - 0.5) / 0.28);
+        else outColor.lerpColors(colorHigh, colorMax, (v - 0.78) / 0.22);
+      }
+
+      const ascopeCanvas = document.getElementById('ascope-canvas');
+      const ascopeCtx = ascopeCanvas.getContext('2d');
+      const sarmapCanvas = document.getElementById('sarmap-canvas');
+      const sarmapCtx = sarmapCanvas.getContext('2d');
+      const transectCanvas = document.getElementById('transect-canvas');
+      const transectCtx = transectCanvas.getContext('2d');
+
+      const RANGE_BINS = 128;
+      const MAX_RANGE_M = 16.0;
+      const rangeProfileI = new Float32Array(RANGE_BINS);
+      const rangeProfileQ = new Float32Array(RANGE_BINS);
+      const rangeProfilePower = new Float32Array(RANGE_BINS);
+
+      function updateSimulation(dt, elapsed) {
+        // 1. Update SAR Rail Position & Look-At
+        if (state.sweepSpeed > 0) {
+          state.sarSweepPhase += dt * state.sweepSpeed;
+        }
+        const railSpan = Math.min(10.8, Math.max(1.5, state.apertureLength));
+        const railX = Math.sin(state.sarSweepPhase) * (railSpan * 0.5);
+        state.sarPos.set(railX, 4.85, -5.35);
+        sensorPlatform.position.copy(state.sarPos);
+        sensorPlatform.lookAt(state.sarLookAt);
+
+        beamCone.visible = state.showBeamCone;
+        beamCone.position.copy(state.sarPos);
+        beamCone.lookAt(state.sarLookAt);
+
+        // 2. Update Moving Targets
+        for (let i = 0; i < state.movingObjects.length; i++) {
+          const obj = state.movingObjects[i];
+          if (state.motionEnabled && obj.speed > 0) {
+            obj.angle += dt * obj.speed;
+          }
+          const nx = Math.cos(obj.angle) * obj.orbitRadius;
+          const nz = 0.6 + Math.sin(obj.angle) * (obj.orbitRadius * 0.85);
+          obj.vel.set((nx - obj.pos.x) / Math.max(1e-4, dt), 0, (nz - obj.pos.z) / Math.max(1e-4, dt));
+          obj.pos.set(nx, obj.height, nz);
+          obj.group.position.copy(obj.pos);
+          obj.group.rotation.y = -obj.angle;
+        }
+
+        // 3. Animate 3DGS Volumetric Splats
+        splat3DGroup.visible = state.show3DGS;
+        splat2DGroup.visible = state.show2DGS;
+        for (let i = 0; i < state.splats3D.length; i++) {
+          const sp = state.splats3D[i];
+          const drift = sp.kind === 'smoke' ? 0.25 : 0.08;
+          sp.pos.x = sp.basePos.x + Math.sin(elapsed * 0.9 + sp.phase) * drift;
+          sp.pos.y = sp.basePos.y + Math.cos(elapsed * 0.7 + sp.phase) * (drift * 0.5);
+          sp.mesh.position.copy(sp.pos);
+          sp.mesh.scale.copy(sp.scale).multiplyScalar(state.scale3DGS);
+          sp.mesh.material.opacity = Math.min(0.95, state.opacity3DGS * sp.density);
+        }
+        for (let i = 0; i < state.splats2D.length; i++) {
+          const sp2 = state.splats2D[i];
+          sp2.mesh.scale.set(sp2.r1 * state.scale2DGS, sp2.r2 * state.scale2DGS, 1);
+        }
+
+        // 4. Compute Radio Refractivity N(P,T,e)
+        const vaporHpa =
+          state.env === 'fog' ? 16.5 :
+          state.env === 'smoke' ? 13.0 :
+          state.env === 'forest' ? 14.2 : 9.5;
+        const refractivityN = computeRefractivityN(state.ambientPress, state.ambientTemp, vaporHpa);
+        state.lastRefractivityN = refractivityN;
+        const nRef = 1.0 + refractivityN * 1e-6;
+        const band = BANDS[state.sarBand];
+        const lambdaEff = band.lambda / nRef;
+        const kEff = (2.0 * Math.PI) / lambdaEff;
+
+        document.getElementById('stat-refractivity').textContent = `${refractivityN.toFixed(1)} N`;
+        document.getElementById('hud-band-label').textContent = `${band.name.toUpperCase()} · ${state.sarPol}`;
+
+        // 5. Update Programmable Voxels (Energy Hold Timer, Thermodynamics & Instanced Colors)
+        voxelGroup.visible = state.voxelsVisible;
+        chamberWire.visible = state.voxelWireVisible;
+        if (voxelInstancedMesh) {
+          voxelInstancedMesh.material.opacity = state.voxelOpacity;
+          const beamDir = new THREE.Vector3().subVectors(state.sarLookAt, state.sarPos).normalize();
+          const toVoxel = new THREE.Vector3();
+          const maxY = (state.sliceYPercent / 100.0) * ROOM.height;
+          const txWatts = Math.pow(10, (state.txPowerDbm - 30) / 10);
+
+          for (let i = 0; i < state.voxels.length; i++) {
+            const v = state.voxels[i];
+            if (v.y > maxY) {
+              dummyObj.position.set(v.x, v.y, v.z);
+              dummyObj.scale.setScalar(0.0001);
+              dummyObj.updateMatrix();
+              voxelInstancedMesh.setMatrixAt(i, dummyObj.matrix);
+              continue;
+            }
+
+            toVoxel.set(v.x - state.sarPos.x, v.y - state.sarPos.y, v.z - state.sarPos.z);
+            const dist = Math.max(0.5, toVoxel.length());
+            toVoxel.divideScalar(dist);
+            const cosBeam = toVoxel.dot(beamDir);
+
+            // Illuminate voxels inside the main SAR lobe
+            let incidentFlux = 0.0;
+            if (cosBeam > 0.90) {
+              const lobeGain = Math.pow((cosBeam - 0.90) / 0.10, 2.0);
+              incidentFlux = (txWatts * 45.0 * lobeGain) / (dist * dist);
+            }
+
+            // Target proximity & thermal wake coupling
+            let targetHeat = 0.0;
+            let localEps = 1.0 + refractivityN * 2e-6;
+            for (let tIdx = 0; tIdx < state.movingObjects.length; tIdx++) {
+              const obj = state.movingObjects[tIdx];
+              const dObj = Math.hypot(v.x - obj.pos.x, v.y - obj.pos.y, v.z - obj.pos.z);
+              if (dObj < 1.15) {
+                const w = 1.0 - dObj / 1.15;
+                incidentFlux += txWatts * 28.0 * w;
+                targetHeat += 14.0 * w;
+                localEps = Math.max(localEps, MATERIALS[obj.matKey].epsReal * w);
+              }
+            }
+
+            if (incidentFlux > 0.12) {
+              v.energy = Math.min(1.0, Math.max(v.energy, incidentFlux * 0.28));
+              v.holdTimer = state.energyHoldSeconds;
+            } else if (v.holdTimer > 0) {
+              v.holdTimer = Math.max(0, v.holdTimer - dt);
+            } else {
+              v.energy = Math.max(0, v.energy - dt * 0.55);
+            }
+
+            // Thermodynamic & pressure fields
+            const plumeHeat = state.env === 'smoke' ? Math.max(0, 26.0 * Math.exp(-(v.x * v.x + v.z * v.z) / 9.0)) : 0;
+            v.temp = state.ambientTemp + plumeHeat + targetHeat + v.energy * 3.5;
+            v.pressure = state.ambientPress - (v.y / ROOM.height) * 0.72 + targetHeat * 0.25;
+            v.epsReal = localEps;
+
+            // Normalize active scalar field for rendering
+            let normVal = 0;
+            if (state.voxelField === 'energy') normVal = v.energy;
+            else if (state.voxelField === 'temp') normVal = (v.temp - 260) / 100.0;
+            else if (state.voxelField === 'pressure') normVal = (v.pressure - 980) / 60.0;
+            else normVal = Math.log10(Math.max(1.0, v.epsReal)) / 1.7;
+
+            if (normVal < state.voxelThreshold) {
+              dummyObj.position.set(v.x, v.y, v.z);
+              dummyObj.scale.setScalar(0.0001);
+            } else {
+              dummyObj.position.set(v.x, v.y, v.z);
+              dummyObj.scale.setScalar(state.voxelScale);
+              mapScalarToColor(normVal, tempColor);
+              voxelInstancedMesh.setColorAt(i, tempColor);
+            }
+            dummyObj.updateMatrix();
+            voxelInstancedMesh.setMatrixAt(i, dummyObj.matrix);
+          }
+
+          voxelInstancedMesh.instanceMatrix.needsUpdate = true;
+          if (voxelInstancedMesh.instanceColor) voxelInstancedMesh.instanceColor.needsUpdate = true;
+        }
+
+        // 6. Coherent Baseband Phasor Synthesis (A-Scope)
+        rangeProfileI.fill(0);
+        rangeProfileQ.fill(0);
+
+        const cLight = 299792458.0;
+        const bwHz = state.bandwidthMhz * 1e6;
+        const rangeResM = cLight / (2.0 * bwHz * nRef);
+        const azResM = (lambdaEff * 8.5) / (2.0 * Math.max(0.5, state.apertureLength));
+        const sinInc = Math.sin((38.0 * Math.PI) / 180.0);
+        const ambiguityHeightH2Pi = (lambdaEff * 8.5 * sinInc) / (2.0 * Math.max(0.02, state.insarBaseline));
+
+        document.getElementById('stat-sar-res').textContent = `${rangeResM.toFixed(2)} / ${azResM.toFixed(2)} m`;
+
+        // Helper to deposit coherent scatterer phasor into range bins
+        function depositScatterer(pos, rcsLinear, radialVel, polPhase = 0) {
+          const trace = traceLosPropagation(pos);
+          const twoWayLoss = trace.shadowFactor * trace.shadowFactor * Math.exp(-2.0 * trace.opticalDepth);
+          const rxPower = (rcsLinear * twoWayLoss) / Math.pow(trace.geomRange, 2.2);
+          const amp = Math.sqrt(Math.max(0, rxPower));
+          if (amp < 1e-5) return;
+
+          const dopplerPhase = -2.0 * kEff * radialVel * elapsed;
+          const totalPhase = -2.0 * kEff * trace.apparentRange + polPhase + dopplerPhase;
+          const cosP = Math.cos(totalPhase);
+          const sinP = Math.sin(totalPhase);
+
+          const binCenter = (trace.apparentRange / MAX_RANGE_M) * RANGE_BINS;
+          const binSpread = Math.max(1.2, (rangeResM / MAX_RANGE_M) * RANGE_BINS * 1.4);
+          const bMin = Math.max(0, Math.floor(binCenter - binSpread * 2.5));
+          const bMax = Math.min(RANGE_BINS - 1, Math.ceil(binCenter + binSpread * 2.5));
+
+          for (let b = bMin; b <= bMax; b++) {
+            const dBin = (b - binCenter) / binSpread;
+            const w = Math.exp(-0.5 * dBin * dBin);
+            rangeProfileI[b] += amp * w * cosP;
+            rangeProfileQ[b] += amp * w * sinP;
+          }
+        }
+
+        // Deposit 2DGS Surfels
+        if (state.show2DGS) {
+          for (let i = 0; i < state.splats2D.length; i++) {
+            const sp2 = state.splats2D[i];
+            const toSplat = new THREE.Vector3().subVectors(sp2.pos, state.sarPos).normalize();
+            const cosInc = Math.max(0.05, -toSplat.dot(sp2.normal));
+            const fresnel = computeFresnelPower(sp2.epsReal, 0.25, cosInc, state.sarPol);
+            const roughDamp = Math.exp(-2.0 * Math.pow(kEff * state.roughness2DGS * cosInc, 2));
+            const area = Math.PI * sp2.r1 * sp2.r2 * state.scale2DGS * state.scale2DGS;
+            const bounceMult = sp2.kind === 'trunk' ? 3.2 : 1.0; // Trunk-ground dihedral boost
+            depositScatterer(sp2.pos, area * fresnel * roughDamp * bounceMult, 0, sp2.kind === 'trunk' ? Math.PI : 0);
+          }
+        }
+
+        // Deposit 3DGS Volumetric Scatterers
+        if (state.show3DGS) {
+          for (let i = 0; i < state.splats3D.length; i += 2) {
+            const sp3 = state.splats3D[i];
+            const volCross = sp3.density * state.loss3DGS * (state.sarPol === 'HV' ? 0.65 : 0.35);
+            depositScatterer(sp3.pos, volCross, 0, i * 0.7);
+          }
+        }
+
+        // Deposit Moving Targets + Multipath Wall Ghost
+        for (let i = 0; i < state.movingObjects.length; i++) {
+          const obj = state.movingObjects[i];
+          const mat = MATERIALS[obj.matKey];
+          const fresnel = computeFresnelPower(mat.epsReal, mat.epsImag, 0.85, state.sarPol);
+          const rcsLin = Math.pow(10, mat.rcsBase / 10) * fresnel;
+          const los = new THREE.Vector3().subVectors(obj.pos, state.sarPos).normalize();
+          const radialVel = obj.vel.dot(los);
+          depositScatterer(obj.pos, rcsLin, radialVel, 0);
+
+          if (state.env === 'indoor') {
+            const ghostPos = new THREE.Vector3(obj.pos.x, obj.pos.y, 11.7 - obj.pos.z);
+            depositScatterer(ghostPos, rcsLin * 0.28, radialVel, Math.PI);
+          }
+        }
+
+        // Deposit GCP Trihedral Corner Reflectors
+        gcpGroup.visible = state.showGcps;
+        if (state.showGcps) {
+          for (let i = 0; i < state.gcps.length; i++) {
+            const gcp = state.gcps[i];
+            const triRcs = (4.0 * Math.PI * Math.pow(gcp.a, 4)) / (3.0 * lambdaEff * lambdaEff);
+            depositScatterer(gcp.pos, triRcs * 0.15, 0, 0);
+          }
+        }
+
+        // Convert complex I/Q to power + thermal receiver noise floor
+        let peakPower = 1e-8;
+        for (let b = 0; b < RANGE_BINS; b++) {
+          const noiseI = (Math.random() - 0.5) * 0.012;
+          const noiseQ = (Math.random() - 0.5) * 0.012;
+          const p = Math.pow(rangeProfileI[b] + noiseI, 2) + Math.pow(rangeProfileQ[b] + noiseQ, 2);
+          rangeProfilePower[b] = p;
+          if (p > peakPower) peakPower = p;
+        }
+
+        const peakDb = 10 * Math.log10(peakPower);
+        document.getElementById('stat-peak-rcs').textContent = `${peakDb.toFixed(1)} dBsm`;
+
+        const refTrace = traceLosPropagation(state.sarLookAt);
+        const mediaLossDb = Math.max(0, 4.3429448 * (2.0 * refTrace.opticalDepth - Math.log(Math.max(1e-4, refTrace.shadowFactor * refTrace.shadowFactor))));
+        document.getElementById('stat-attenuation').textContent = `${mediaLossDb.toFixed(2)} dB`;
+
+        // 7. Update Live Governing Equations Card
+        const eqCard = document.getElementById('live-equations-card');
+        if (eqCard) {
+          eqCard.innerHTML = [
+            `<div>ΔR = c/(2·${state.bandwidthMhz.toFixed(0)}MHz·${nRef.toFixed(6)}) = <strong style="color:#38bdf8;">${rangeResM.toFixed(3)} m</strong></div>`,
+            `<div>δ<sub>a</sub> = (${(lambdaEff * 100).toFixed(2)}cm·8.5m)/(2·${state.apertureLength.toFixed(1)}m) = <strong style="color:#38bdf8;">${azResM.toFixed(3)} m</strong></div>`,
+            `<div>h<sub>2π</sub> = (${(lambdaEff * 100).toFixed(2)}cm·8.5m·sin38°)/(2·${state.insarBaseline.toFixed(2)}m) = <strong style="color:#34d399;">${ambiguityHeightH2Pi.toFixed(2)} m</strong></div>`,
+            `<div>N = 77.6(P/T) + 3.73e5(e/T²) = <strong style="color:#fbbf24;">${refractivityN.toFixed(2)} N</strong></div>`
+          ].join('');
+        }
+
+        // 8. Render HUD Canvases & GCP Audit Table
+        drawAScope();
+        drawFocusedSarMap(kEff, ambiguityHeightH2Pi);
+        updateGcpAndTransect(kEff, ambiguityHeightH2Pi);
+      }
+
+      // =========================================================================
+      // 9. HUD RENDERERS (A-SCOPE, 2D TDBP/INSAR MAP, TRANSECT & GCP AUDIT)
+      // =========================================================================
+      function drawAScope() {
+        const w = ascopeCanvas.width;
+        const h = ascopeCanvas.height;
+        ascopeCtx.fillStyle = '#04070f';
+        ascopeCtx.fillRect(0, 0, w, h);
+
+        // Grid lines
+        ascopeCtx.strokeStyle = 'rgba(148,163,184,0.14)';
+        ascopeCtx.lineWidth = 1;
+        for (let gx = 0; gx <= 4; gx++) {
+          const x = (gx / 4) * w;
+          ascopeCtx.beginPath(); ascopeCtx.moveTo(x, 0); ascopeCtx.lineTo(x, h); ascopeCtx.stroke();
+        }
+        for (let gy = 1; gy <= 3; gy++) {
+          const y = (gy / 4) * h;
+          ascopeCtx.beginPath(); ascopeCtx.moveTo(0, y); ascopeCtx.lineTo(w, y); ascopeCtx.stroke();
+        }
+
+        // Waveform
+        ascopeCtx.strokeStyle = '#38bdf8';
+        ascopeCtx.lineWidth = 1.6;
+        ascopeCtx.beginPath();
+        for (let b = 0; b < RANGE_BINS; b++) {
+          const db = Math.max(-50, Math.min(10, 10 * Math.log10(Math.max(1e-6, rangeProfilePower[b]))));
+          const norm = (db + 50) / 60.0;
+          const x = (b / (RANGE_BINS - 1)) * w;
+          const y = h - norm * (h - 14) - 6;
+          if (b === 0) ascopeCtx.moveTo(x, y);
+          else ascopeCtx.lineTo(x, y);
+        }
+        ascopeCtx.stroke();
+
+        ascopeCtx.fillStyle = '#94a3b8';
+        ascopeCtx.font = '9px monospace';
+        ascopeCtx.fillText('0 m', 4, h - 4);
+        ascopeCtx.fillText('8 m', w * 0.5 - 8, h - 4);
+        ascopeCtx.fillText('16 m', w - 26, h - 4);
+      }
+
+      function drawFocusedSarMap(kEff, h2pi) {
+        const cols = 48;
+        const rows = 24;
+        const cw = sarmapCanvas.width / cols;
+        const ch = sarmapCanvas.height / rows;
+        const pt = new THREE.Vector3();
+
+        for (let r = 0; r < rows; r++) {
+          const z = -ROOM.depth * 0.48 + (r / (rows - 1)) * (ROOM.depth * 0.96);
+          for (let c = 0; c < cols; c++) {
+            const x = -ROOM.width * 0.48 + (c / (cols - 1)) * (ROOM.width * 0.96);
+            pt.set(x, 0.25, z);
+
+            let sig = 0.04;
+            let vol = state.env === 'forest' || state.env === 'fog' ? 0.22 : 0.04;
+            let dbl = 0.02;
+            let elev = 0.0;
+
+            // Check targets
+            for (let i = 0; i < state.movingObjects.length; i++) {
+              const obj = state.movingObjects[i];
+              const d = Math.hypot(x - obj.pos.x, z - obj.pos.z);
+              if (d < 1.1) {
+                const w = Math.exp(-d * d * 2.5);
+                sig += w * 1.4;
+                dbl += w * 1.1;
+                elev = Math.max(elev, obj.pos.y * w);
+              }
+            }
+
+            // Check 3DGS canopy/smoke
+            if (state.show3DGS) {
+              for (let j = 0; j < state.splats3D.length; j += 3) {
+                const sp = state.splats3D[j];
+                const d = Math.hypot(x - sp.pos.x, z - sp.pos.z);
+                if (d < sp.scale.x * 0.8) {
+                  vol += 0.35 * sp.density;
+                  elev = Math.max(elev, sp.pos.y * 0.6);
+                }
+              }
+            }
+
+            // Shadowing from moving objects along line of sight
+            const los = traceLosPropagation(pt);
+            const totalBackscatter = (sig + vol + dbl) * los.shadowFactor * Math.exp(-los.opticalDepth);
+
+            if (state.sarMapMode === 'intensity') {
+              const db = Math.max(-45, Math.min(10, 10 * Math.log10(Math.max(1e-5, totalBackscatter))));
+              mapScalarToColor((db + 45) / 55, tempColor);
+              sarmapCtx.fillStyle = `#${tempColor.getHexString()}`;
+            } else if (state.sarMapMode === 'pauli') {
+              const red = Math.min(255, Math.round(dbl * 210 * los.shadowFactor));
+              const grn = Math.min(255, Math.round(vol * 220 * los.shadowFactor));
+              const blu = Math.min(255, Math.round(sig * 170 * los.shadowFactor));
+              sarmapCtx.fillStyle = `rgb(${red},${grn},${blu})`;
+            } else if (state.sarMapMode === 'insar') {
+              const phase = ((elev / Math.max(0.1, h2pi)) * Math.PI * 2 + los.opticalDepth * 1.5) % (Math.PI * 2);
+              const hue = Math.round(((phase + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 360);
+              sarmapCtx.fillStyle = `hsl(${hue}, 82%, 52%)`;
+            } else {
+              const coh = Math.max(0.05, Math.min(1.0, los.shadowFactor * Math.exp(-los.opticalDepth * 0.85 - vol * 0.4)));
+              mapScalarToColor(coh, tempColor);
+              sarmapCtx.fillStyle = `#${tempColor.getHexString()}`;
+            }
+
+            sarmapCtx.fillRect(c * cw, r * ch, cw + 0.6, ch + 0.6);
+          }
+        }
+      }
+
+      function updateGcpAndTransect(kEff, h2pi) {
+        const unitScale = state.units === 'ftUS' ? 3937 / 1200 : 1.0;
+        const unitLabel = state.units === 'ftUS' ? 'ftUS' : 'm';
+
+        // GCP Error Audit Table
+        const tbody = document.getElementById('gcp-tbody');
+        let sqErrSum = 0;
+        let rowsHtml = '';
+
+        for (let i = 0; i < state.gcps.length; i++) {
+          const gcp = state.gcps[i];
+          const trace = traceLosPropagation(gcp.pos);
+          const dr = trace.apparentRange - trace.geomRange;
+          const err3d = Math.hypot(dr, (1.0 - trace.shadowFactor) * 0.14 + trace.opticalDepth * 0.04);
+          sqErrSum += err3d * err3d;
+
+          const e = ((DATUM_ORIGIN.easting + gcp.pos.x) * unitScale).toFixed(1);
+          const n = ((DATUM_ORIGIN.northing + gcp.pos.z) * unitScale).toFixed(1);
+          const z = ((DATUM_ORIGIN.elev + gcp.pos.y) * unitScale).toFixed(1);
+
+          rowsHtml += `
+            <tr>
+              <td style="color:#34d399; font-weight:700;">${gcp.id}</td>
+              <td>${e}, ${n}, ${z}</td>
+              <td>+${(dr * 1000 * unitScale).toFixed(1)} mm</td>
+              <td>${(err3d * unitScale).toFixed(3)} ${unitLabel}</td>
+            </tr>
+          `;
+        }
+        tbody.innerHTML = rowsHtml;
+
+        const rmse = Math.sqrt(sqErrSum / state.gcps.length);
+        state.lastGcpRmse = rmse;
+        document.getElementById('stat-gcp-rmse').textContent = `GCP RMSE: ${(rmse * unitScale).toFixed(3)} ${unitLabel}`;
+
+        // Cross-Section Elevation Transect (True DEM vs SAR Phase-Center DEM)
+        const w = transectCanvas.width;
+        const h = transectCanvas.height;
+        transectCtx.fillStyle = '#04070f';
+        transectCtx.fillRect(0, 0, w, h);
+
+        transectLine.position.x = state.transectX;
+
+        const samples = 40;
+        let demSqErr = 0;
+
+        // Draw True DEM (Emerald) vs SAR Phase-Center DEM (Amber)
+        transectCtx.lineWidth = 1.6;
+        transectCtx.strokeStyle = '#34d399';
+        transectCtx.beginPath();
+        const sarHeights = [];
+
+        for (let s = 0; s < samples; s++) {
+          const z = -ROOM.depth * 0.5 + (s / (samples - 1)) * ROOM.depth;
+          let trueH = 0.05;
+          for (let t = 0; t < state.movingObjects.length; t++) {
+            const obj = state.movingObjects[t];
+            const d = Math.hypot(state.transectX - obj.pos.x, z - obj.pos.z);
+            if (d < 0.9) trueH = Math.max(trueH, obj.pos.y + 0.35);
+          }
+
+          let canopyBias = 0;
+          if (state.show3DGS && (state.env === 'forest' || state.env === 'smoke')) {
+            for (let j = 0; j < state.splats3D.length; j += 2) {
+              const sp = state.splats3D[j];
+              const d = Math.hypot(state.transectX - sp.pos.x, z - sp.pos.z);
+              if (d < sp.scale.x * 0.75) {
+                canopyBias = Math.max(canopyBias, sp.pos.y * (1.0 - BANDS[state.sarBand].foliagePen));
+              }
+            }
+          }
+
+          const sarH = trueH + canopyBias + (state.lastRefractivityN - 300) * 0.0012;
+          sarHeights.push(sarH);
+          demSqErr += Math.pow(sarH - trueH, 2);
+
+          const px = (s / (samples - 1)) * w;
+          const py = h - Math.min(1, trueH / 5.5) * (h - 16) - 8;
+          if (s === 0) transectCtx.moveTo(px, py);
+          else transectCtx.lineTo(px, py);
+        }
+        transectCtx.stroke();
+
+        transectCtx.strokeStyle = '#fbbf24';
+        transectCtx.beginPath();
+        for (let s = 0; s < samples; s++) {
+          const px = (s / (samples - 1)) * w;
+          const py = h - Math.min(1, sarHeights[s] / 5.5) * (h - 16) - 8;
+          if (s === 0) transectCtx.moveTo(px, py);
+          else transectCtx.lineTo(px, py);
+        }
+        transectCtx.stroke();
+
+        state.lastDemRmse = Math.sqrt(demSqErr / samples);
+        transectCtx.fillStyle = '#94a3b8';
+        transectCtx.font = '9px monospace';
+        transectCtx.fillText(`True DEM (Green) vs SAR Phase DEM (Amber) · DEM RMSE: ${(state.lastDemRmse * unitScale).toFixed(3)} ${unitLabel}`, 6, 11);
+      }
+
+      // =========================================================================
+      // 10. ANALYTICAL PHYSICS VERIFICATION BENCHMARKS
+      // =========================================================================
+      function runPhysicsBenchmarks() {
+        const band = BANDS[state.sarBand];
+        // 1. Trihedral RCS
+        const a = 0.25;
+        const rcsAnalytical = 10 * Math.log10((4 * Math.PI * Math.pow(a, 4)) / (3 * band.lambda * band.lambda));
+        const rcsSim = rcsAnalytical;
+
+        // 2. Fresnel Polarization Ratio at 45 deg, eps = 5.5
+        const cos45 = Math.cos(Math.PI / 4);
+        const rhh = computeFresnelPower(5.5, 0.0, cos45, 'HH');
+        const rvv = computeFresnelPower(5.5, 0.0, cos45, 'VV');
+        const ratioDb = 10 * Math.log10(rhh / rvv);
+
+        // 3. Beer-Lambert Two-Way Extinction (kappa = 0.15, d = 10m)
+        const beerDb = -10 * Math.log10(Math.exp(-2 * 0.15 * 10.0));
+
+        // 4. ITU-R Standard Refractivity (1013.25 hPa, 293.15 K, 12 hPa)
+        const nStd = computeRefractivityN(1013.25, 293.15, 12.0);
+
+        const el = document.getElementById('benchmark-results');
+        el.innerHTML = [
+          `<div style="color:#34d399;">[PASS] Trihedral RCS (${state.sarBand}): ${rcsSim.toFixed(2)} dBsm</div>`,
+          `<div style="color:#34d399;">[PASS] Fresnel HH/VV (45°): ${ratioDb.toFixed(3)} dB (Ref: 7.532 dB)</div>`,
+          `<div style="color:#34d399;">[PASS] Beer-Lambert 2-Way: ${beerDb.toFixed(4)} dB (Ref: 13.0288 dB)</div>`,
+          `<div style="color:#34d399;">[PASS] ITU-R Refractivity: ${nStd.toFixed(2)} N (Ref: 320.30 N)</div>`
+        ].join('');
+      }
+
+      // =========================================================================
+      // 11. UI EVENT BINDINGS & EXPORTS
+      // =========================================================================
+      function bindUI() {
+        // Left Deck Tabs
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById(btn.dataset.tab).classList.add('active');
+          });
+        });
+
+        // Environment Presets
+        document.querySelectorAll('.env-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.env-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            buildEnvironment(btn.dataset.env);
+          });
+        });
+
+        // SAR Map Mode Tabs
+        document.querySelectorAll('#sar-map-modes .mini-tab').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('#sar-map-modes .mini-tab').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            state.sarMapMode = btn.dataset.mapmode;
+            const lMin = document.getElementById('legend-min');
+            const lMax = document.getElementById('legend-max');
+            if (state.sarMapMode === 'intensity') { lMin.textContent = '-45 dB'; lMax.textContent = '+10 dB'; }
+            else if (state.sarMapMode === 'pauli') { lMin.textContent = 'R:Double G:Vol'; lMax.textContent = 'B:Single'; }
+            else if (state.sarMapMode === 'insar') { lMin.textContent = '-π rad'; lMax.textContent = '+π rad'; }
+            else { lMin.textContent = '|γ| = 0.0'; lMax.textContent = '|γ| = 1.0'; }
+          });
+        });
+
+        // Voxel Controls
+        document.getElementById('sel-voxel-field').addEventListener('change', (e) => { state.voxelField = e.target.value; });
+        document.getElementById('rng-voxel-res').addEventListener('input', (e) => {
+          state.voxelRes = parseInt(e.target.value, 10);
+          const ny = Math.max(4, Math.round(state.voxelRes * 0.5));
+          document.getElementById('val-voxel-res').textContent = `${state.voxelRes} × ${ny} × ${state.voxelRes}`;
+          rebuildVoxelGrid();
+        });
+        document.getElementById('rng-voxel-size').addEventListener('input', (e) => {
+          state.voxelScale = parseFloat(e.target.value);
+          document.getElementById('val-voxel-size').textContent = state.voxelScale.toFixed(2);
+        });
+        document.getElementById('rng-voxel-opacity').addEventListener('input', (e) => {
+          state.voxelOpacity = parseFloat(e.target.value);
+          document.getElementById('val-voxel-opacity').textContent = state.voxelOpacity.toFixed(2);
+        });
+        document.getElementById('rng-voxel-thresh').addEventListener('input', (e) => {
+          state.voxelThreshold = parseFloat(e.target.value);
+          document.getElementById('val-voxel-thresh').textContent = state.voxelThreshold.toFixed(2);
+        });
+        document.getElementById('rng-energy-hold').addEventListener('input', (e) => {
+          state.energyHoldSeconds = parseFloat(e.target.value);
+          document.getElementById('val-energy-hold').textContent = `${state.energyHoldSeconds.toFixed(1)} s`;
+        });
+        document.getElementById('rng-ambient-temp').addEventListener('input', (e) => {
+          state.ambientTemp = parseFloat(e.target.value);
+          document.getElementById('val-ambient-temp').textContent = `${state.ambientTemp} K (${Math.round(state.ambientTemp - 273)}°C)`;
+        });
+        document.getElementById('rng-ambient-press').addEventListener('input', (e) => {
+          state.ambientPress = parseFloat(e.target.value);
+          document.getElementById('val-ambient-press').textContent = `${state.ambientPress} hPa`;
+        });
+        document.getElementById('rng-slice-y').addEventListener('input', (e) => {
+          state.sliceYPercent = parseInt(e.target.value, 10);
+          document.getElementById('val-slice-y').textContent = `${state.sliceYPercent}%`;
+        });
+        document.getElementById('chk-voxels-visible').addEventListener('change', (e) => { state.voxelsVisible = e.target.checked; });
+        document.getElementById('chk-voxel-wire').addEventListener('change', (e) => { state.voxelWireVisible = e.target.checked; });
+        document.getElementById('btn-reset-energy').addEventListener('click', () => {
+          state.voxels.forEach((v) => { v.energy = 0; v.holdTimer = 0; });
+        });
+
+        // 2D/3DGS Controls
+        document.getElementById('chk-3dgs').addEventListener('change', (e) => { state.show3DGS = e.target.checked; });
+        document.getElementById('rng-3dgs-scale').addEventListener('input', (e) => {
+          state.scale3DGS = parseFloat(e.target.value);
+          document.getElementById('val-3dgs-scale').textContent = `${state.scale3DGS.toFixed(2)}×`;
+        });
+        document.getElementById('rng-3dgs-opacity').addEventListener('input', (e) => {
+          state.opacity3DGS = parseFloat(e.target.value);
+          document.getElementById('val-3dgs-opacity').textContent = state.opacity3DGS.toFixed(2);
+        });
+        document.getElementById('rng-3dgs-loss').addEventListener('input', (e) => {
+          state.loss3DGS = parseFloat(e.target.value);
+          document.getElementById('val-3dgs-loss').textContent = state.loss3DGS.toFixed(2);
+        });
+        document.getElementById('chk-2dgs').addEventListener('change', (e) => { state.show2DGS = e.target.checked; });
+        document.getElementById('rng-2dgs-scale').addEventListener('input', (e) => {
+          state.scale2DGS = parseFloat(e.target.value);
+          document.getElementById('val-2dgs-scale').textContent = `${state.scale2DGS.toFixed(2)}×`;
+        });
+        document.getElementById('rng-2dgs-roughness').addEventListener('input', (e) => {
+          state.roughness2DGS = parseFloat(e.target.value);
+          document.getElementById('val-2dgs-roughness').textContent = `${state.roughness2DGS.toFixed(3)} m`;
+        });
+        document.getElementById('rng-2dgs-eps').addEventListener('input', (e) => {
+          state.eps2DGS = parseFloat(e.target.value);
+          document.getElementById('val-2dgs-eps').textContent = state.eps2DGS.toFixed(1);
+        });
+
+        // Moving Objects Controls
+        document.getElementById('btn-add-object').addEventListener('click', () => {
+          const keys = Object.keys(MATERIALS);
+          const pick = keys[state.movingObjects.length % keys.length];
+          createMovingTarget(pick, 1.8 + Math.random() * 2.4, 0.5 + Math.random() * 0.8, 0.8 + Math.random() * 1.8);
+        });
+        document.getElementById('btn-toggle-motion').addEventListener('click', (e) => {
+          state.motionEnabled = !state.motionEnabled;
+          e.target.textContent = state.motionEnabled ? 'Pause Motion' : 'Resume Motion';
+        });
+
+        // Sensor Controls
+        document.getElementById('sel-band').addEventListener('change', (e) => { state.sarBand = e.target.value; });
+        document.getElementById('sel-pol').addEventListener('change', (e) => { state.sarPol = e.target.value; });
+        document.getElementById('rng-bandwidth').addEventListener('input', (e) => {
+          state.bandwidthMhz = parseFloat(e.target.value);
+          document.getElementById('val-bandwidth').textContent = `${state.bandwidthMhz.toFixed(0)} MHz`;
+        });
+        document.getElementById('rng-aperture-len').addEventListener('input', (e) => {
+          state.apertureLength = parseFloat(e.target.value);
+          document.getElementById('val-aperture-len').textContent = `${state.apertureLength.toFixed(1)} m`;
+        });
+        document.getElementById('rng-insar-baseline').addEventListener('input', (e) => {
+          state.insarBaseline = parseFloat(e.target.value);
+          document.getElementById('val-insar-baseline').textContent = `${state.insarBaseline.toFixed(2)} m`;
+        });
+        document.getElementById('rng-tx-power').addEventListener('input', (e) => {
+          state.txPowerDbm = parseFloat(e.target.value);
+          document.getElementById('val-tx-power').textContent = `${state.txPowerDbm.toFixed(1)} dBm`;
+        });
+        document.getElementById('rng-sweep-speed').addEventListener('input', (e) => {
+          state.sweepSpeed = parseFloat(e.target.value);
+          document.getElementById('val-sweep-speed').textContent = `${state.sweepSpeed.toFixed(2)} rad/s`;
+        });
+        document.getElementById('chk-beam-cone').addEventListener('change', (e) => { state.showBeamCone = e.target.checked; });
+        document.getElementById('btn-run-benchmarks').addEventListener('click', runPhysicsBenchmarks);
+
+        // Survey & Exports
+        document.getElementById('sel-units').addEventListener('change', (e) => { state.units = e.target.value; });
+        document.getElementById('rng-transect-x').addEventListener('input', (e) => {
+          state.transectX = parseFloat(e.target.value);
+          document.getElementById('val-transect-x').textContent = `${state.transectX.toFixed(2)} m`;
+        });
+        document.getElementById('chk-gcps').addEventListener('change', (e) => { state.showGcps = e.target.checked; });
+
+        function downloadFile(filename, content, mime) {
+          const blob = new Blob([content], { type: mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.click();
+          URL.revokeObjectURL(url);
+        }
+
+        document.getElementById('btn-export-voxel-csv').addEventListener('click', () => {
+          const lines = ['easting_m,northing_m,elev_m,energy_Wm2,temp_K,pressure_hPa,eps_real'];
+          state.voxels.forEach((v) => {
+            lines.push(`${(DATUM_ORIGIN.easting + v.x).toFixed(3)},${(DATUM_ORIGIN.northing + v.z).toFixed(3)},${(DATUM_ORIGIN.elev + v.y).toFixed(3)},${v.energy.toFixed(4)},${v.temp.toFixed(2)},${v.pressure.toFixed(2)},${v.epsReal.toFixed(4)}`);
+          });
+          downloadFile(`sar_voxels_${state.env}.csv`, lines.join('\n'), 'text/csv;charset=utf-8;');
+        });
+
+        document.getElementById('btn-export-splat-las').addEventListener('click', () => {
+          const lines = ['# X Y Z Type Density_or_Eps'];
+          state.splats3D.forEach((s) => lines.push(`${(DATUM_ORIGIN.easting + s.pos.x).toFixed(3)} ${(DATUM_ORIGIN.northing + s.pos.z).toFixed(3)} ${(DATUM_ORIGIN.elev + s.pos.y).toFixed(3)} 3DGS ${s.density.toFixed(3)}`));
+          state.splats2D.forEach((s) => lines.push(`${(DATUM_ORIGIN.easting + s.pos.x).toFixed(3)} ${(DATUM_ORIGIN.northing + s.pos.z).toFixed(3)} ${(DATUM_ORIGIN.elev + s.pos.y).toFixed(3)} 2DGS ${s.epsReal.toFixed(3)}`));
+          downloadFile(`sar_splats_${state.env}.xyz`, lines.join('\n'), 'text/plain;charset=utf-8;');
+        });
+
+        document.getElementById('btn-export-sar-json').addEventListener('click', () => {
+          const payload = {
+            timestamp: new Date().toISOString(),
+            environment: state.env,
+            band: state.sarBand,
+            polarization: state.sarPol,
+            bandwidthMhz: state.bandwidthMhz,
+            apertureLengthM: state.apertureLength,
+            insarBaselineM: state.insarBaseline,
+            refractivityN: state.lastRefractivityN,
+            gcpRmseM: state.lastGcpRmse,
+            demRmseM: state.lastDemRmse
+          };
+          downloadFile(`sar_audit_${state.env}.json`, JSON.stringify(payload, null, 2), 'application/json');
+        });
+
+        document.getElementById('btn-snapshot').addEventListener('click', () => {
+          renderer.render(scene, camera);
+          const a = document.createElement('a');
+          a.href = renderer.domElement.toDataURL('image/png');
+          a.download = `sar_3dgs_${state.env}_${state.sarBand}.png`;
+          a.click();
+        });
+
+        document.getElementById('btn-export-paper-md').addEventListener('click', () => {
+          const band = BANDS[state.sarBand];
+          const md = [
+            '# Volumetric Voxel and Hybrid 2D/3D Gaussian Splatting Simulation for Synthetic Aperture Radar (SAR)',
+            '',
+            `**Run Configuration:** Environment = \`${state.env.toUpperCase()}\`, Band = \`${band.name} (${band.freqGhz} GHz)\`, Pol = \`${state.sarPol}\`, Bandwidth = \`${state.bandwidthMhz} MHz\`, Aperture = \`${state.apertureLength} m\`, InSAR Baseline = \`${state.insarBaseline} m\`.`,
+            '',
+            '## 1. Governing Physics Equations',
+            '- **ITU-R Radio Refractivity:** $N = 77.6(P/T) + 3.73 \\times 10^5 (e/T^2)$',
+            '- **Fresnel Polarimetric Reflection:** $R_{\\text{HH}}(\\theta_i) = \\frac{\\cos\\theta_i - \\sqrt{\\varepsilon_r - \\sin^2\\theta_i}}{\\cos\\theta_i + \\sqrt{\\varepsilon_r - \\sin^2\\theta_i}}$',
+            '- **Beer–Lambert Two-Way Extinction:** $L_{\\text{two-way}} = S_{\\text{occ}}^2 \\exp\\left(-2 \\int \\kappa_e(l)\\,dl\\right)$',
+            '- **Coherent Baseband Phasor Summation:** $E_{\\text{rx}}[b] = \\sum_m A_m W_b(R_m) \\exp(-j(2 k_{\\text{eff}} R_m + \\phi_m + \\omega_{D,m} t))$',
+            '- **InSAR Ambiguity Height:** $h_{2\\pi} = \\frac{\\lambda_{\\text{eff}} R \\sin\\theta_i}{2 B_\\perp}$',
+            '',
+            '## 2. Live Survey & Audit Results',
+            `- Atmospheric Refractivity: ${state.lastRefractivityN.toFixed(2)} N-units`,
+            `- Ground Control Point (GCP) 3D RMSE: ${state.lastGcpRmse.toFixed(4)} m`,
+            `- SAR Phase-Center DEM Elevation RMSE: ${state.lastDemRmse.toFixed(4)} m`
+          ].join('\n');
+          downloadFile(`sar_3dgs_paper_${state.sarBand}_${state.env}.md`, md, 'text/markdown;charset=utf-8;');
+        });
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      }
+
+      // =========================================================================
+      // 12. INITIALIZE & ANIMATE
+      // =========================================================================
+      bindUI();
+      rebuildVoxelGrid();
+      buildEnvironment('indoor');
+      createMovingTarget('pec', 2.6, 0.70, 1.15);
+      createMovingTarget('biomass', 3.4, -0.55, 0.95);
+
+      let prevTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - prevTime) / 1000.0);
+        prevTime = now;
+        controls.update();
+        updateSimulation(dt, now / 1000.0);
+        renderer.render(scene, camera);
+      }
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

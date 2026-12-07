@@ -1,0 +1,2987 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAR-3DGS Engineering & Surveying Data Analysis Platform</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #06090f;
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Custom Scrollbars for side panels */
+    .panel-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .panel-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.35);
+      border-radius: 9999px;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(56, 189, 248, 0.65);
+    }
+    /* Range Slider Styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: rgba(30, 41, 59, 0.95);
+      border-radius: 999px;
+      outline: none;
+      border: 1px solid rgba(71, 85, 105, 0.5);
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #7dd3fc;
+    }
+    .glass-panel {
+      background: rgba(10, 15, 26, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Top Navigation & Environment Bar -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & Status Pill -->
+    <div class="glass-panel rounded-xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_10px_#38bdf8]"></span>
+        <div>
+          <h1 class="text-xs sm:text-sm font-bold tracking-wider uppercase text-slate-100">SAR-3DGS Survey & EM Lab</h1>
+          <p class="text-[10px] font-mono-tech text-cyan-400/90">LOCAL DATUM · BACKPROJECTION · InSAR · VOXEL/SPLAT GIS</p>
+        </div>
+      </div>
+      <div class="hidden xl:flex items-center gap-1.5 border-l border-slate-700/80 pl-3">
+        <button id="toggle-units-btn" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono-tech font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-400/40 transition" title="Toggle Metric (m) vs US Survey Feet (ftUS)">
+          Units: METERS (m)
+        </button>
+        <button id="toggle-left-btn" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Controls
+        </button>
+        <button id="toggle-right-btn" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          SAR & Survey HUD
+        </button>
+      </div>
+    </div>
+
+    <!-- Environment Presets Selector -->
+    <div class="glass-panel rounded-xl p-1.5 flex items-center gap-1 pointer-events-auto overflow-x-auto max-w-full">
+      <span class="text-[10px] font-mono-tech uppercase text-slate-400 px-2 hidden sm:inline">Env:</span>
+      <button data-env="indoor" class="env-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-cyan-500/20 text-cyan-300 border border-cyan-400/50">Indoor</button>
+      <button data-env="outdoor" class="env-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800 border border-transparent">Outdoor</button>
+      <button data-env="smoke" class="env-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800 border border-transparent">Smoke</button>
+      <button data-env="fog" class="env-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800 border border-transparent">Fog</button>
+      <button data-env="forested" class="env-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800 border border-transparent">Forested</button>
+    </div>
+
+    <!-- Quick Action & Engineering Export Buttons -->
+    <div class="glass-panel rounded-xl p-1.5 flex items-center gap-1.5 pointer-events-auto">
+      <button id="btn-pause" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 transition">
+        Pause
+      </button>
+      <button id="btn-reset-energy" class="px-2 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Clear accumulated RF energy deposition">
+        Reset E
+      </button>
+      <div class="relative">
+        <button id="btn-export-menu" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-400/40 transition flex items-center gap-1">
+          <span>GIS / Data Export</span>
+          <span class="text-[9px]">▼</span>
+        </button>
+        <div id="export-dropdown" class="hidden absolute right-0 mt-1.5 w-64 glass-panel rounded-xl p-1.5 space-y-1 z-50 border border-emerald-500/40">
+          <button id="exp-csv-voxels" class="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] hover:bg-slate-800 text-slate-200 flex justify-between items-center">
+            <span>Geo-Referenced Voxel CSV</span>
+            <span class="font-mono-tech text-[9px] text-emerald-400">.CSV</span>
+          </button>
+          <button id="exp-las-splats" class="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] hover:bg-slate-800 text-slate-200 flex justify-between items-center">
+            <span>2D/3D Splat Point Cloud</span>
+            <span class="font-mono-tech text-[9px] text-cyan-400">.LAS / .TXT</span>
+          </button>
+          <button id="exp-audit-json" class="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] hover:bg-slate-800 text-slate-200 flex justify-between items-center">
+            <span>SAR & GCP Error Audit Report</span>
+            <span class="font-mono-tech text-[9px] text-amber-400">.JSON</span>
+          </button>
+          <button id="btn-snapshot" class="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] hover:bg-slate-800 text-slate-200 flex justify-between items-center border-t border-slate-800 pt-1.5">
+            <span>Viewport PNG Capture</span>
+            <span class="font-mono-tech text-[9px] text-slate-400">.PNG</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Survey Datum & Sensor Geometry Ribbon (Bottom Center) -->
+  <div id="survey-datum-bar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-xl px-3.5 py-1.5 hidden lg:flex items-center gap-4 text-[10px] font-mono-tech pointer-events-auto">
+    <div>
+      <span class="text-slate-400">DATUM:</span>
+      <span class="text-cyan-300 font-semibold">LOCAL-EN-01 (E:500000, N:4000000)</span>
+    </div>
+    <div class="border-l border-slate-700 pl-3">
+      <span class="text-slate-400">AZIMUTH:</span>
+      <span id="hud-azimuth" class="text-amber-300">012.4°</span>
+    </div>
+    <div class="border-l border-slate-700 pl-3">
+      <span class="text-slate-400">INCIDENCE / GRAZING:</span>
+      <span id="hud-incidence" class="text-emerald-300">58.2° / 31.8°</span>
+    </div>
+    <div class="border-l border-slate-700 pl-3">
+      <span class="text-slate-400">REFRACTIVITY N:</span>
+      <span id="hud-refractivity" class="text-purple-300">318.4 N-units</span>
+    </div>
+    <div class="border-l border-slate-700 pl-3">
+      <span class="text-slate-400">NESZ FLOOR:</span>
+      <span id="hud-nesz" class="text-rose-300">-34.2 dB</span>
+    </div>
+  </div>
+
+  <!-- Notification Toast Banner (replaces alert) -->
+  <div id="toast-banner" class="fixed bottom-14 left-1/2 -translate-x-1/2 z-50 glass-panel rounded-xl px-4 py-2 text-xs font-mono-tech text-cyan-300 border-cyan-400/50 opacity-0 pointer-events-none transition-opacity duration-300">
+    Telemetry status message
+  </div>
+
+  <!-- Left Drawer: Programmable Voxel, Splat & Moving Objects Controls -->
+  <aside id="left-drawer" class="fixed top-20 bottom-3 left-3 w-80 max-w-[calc(100vw-1.5rem)] z-20 glass-panel rounded-2xl flex flex-col overflow-hidden transition-transform duration-300">
+    <!-- Tab Navigation -->
+    <div class="grid grid-cols-3 border-b border-slate-800 bg-slate-900/60 p-1 gap-1">
+      <button data-tab="voxels" class="tab-btn py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Voxels</button>
+      <button data-tab="splats" class="tab-btn py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200">2D/3D Splats</button>
+      <button data-tab="targets" class="tab-btn py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200">Targets & SAR</button>
+    </div>
+
+    <!-- Scrollable Controls Body -->
+    <div class="p-3.5 overflow-y-auto panel-scroll flex-1 space-y-4 text-xs">
+
+      <!-- TAB 1: PROGRAMMABLE FLOOR-TO-CEILING VOXELS -->
+      <div id="tab-voxels" class="space-y-3.5">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-slate-200 uppercase tracking-wider text-[11px]">Floor-to-Ceiling Voxel Grid</span>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input id="chk-voxels" type="checkbox" checked class="accent-cyan-400 rounded">
+            <span class="text-[11px] text-cyan-300 font-mono-tech">Visible</span>
+          </label>
+        </div>
+
+        <!-- Voxel Color / Physics Field Mode -->
+        <div class="space-y-1.5">
+          <label class="text-[11px] text-slate-400 block">Voxel Field Mapping (Color & Value)</label>
+          <select id="voxel-mode" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-cyan-400">
+            <option value="energy">Energy Deposition (W/m² SAR Dose)</option>
+            <option value="temperature">Temperature Field (K / °C)</option>
+            <option value="pressure">Atmospheric Pressure (hPa)</option>
+            <option value="permittivity">Relative Permittivity (ε')</option>
+          </select>
+        </div>
+
+        <!-- Color Legend Bar -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-2.5 space-y-1">
+          <div class="flex justify-between text-[10px] font-mono-tech text-slate-400">
+            <span id="legend-min">0.0 W/m²</span>
+            <span id="legend-title" class="text-cyan-300">RF ENERGY FLUX</span>
+            <span id="legend-max">100 W/m²</span>
+          </div>
+          <div id="legend-gradient" class="h-2 w-full rounded-full" style="background: linear-gradient(90deg, #0f172a, #1d4ed8, #06b6d4, #10b981, #f59e0b, #ef4444);"></div>
+        </div>
+
+        <!-- Voxel Grid Resolution / Size -->
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Voxel Resolution (Grid Size)</span>
+            <span id="val-voxel-res" class="font-mono-tech text-cyan-300">14 × 8 × 14 (1,568)</span>
+          </div>
+          <input id="slider-voxel-res" type="range" min="8" max="18" step="2" value="14">
+          <p class="text-[10px] text-slate-500">Fills entire 12m × 6m × 12m room volume floor-to-ceiling.</p>
+        </div>
+
+        <!-- Voxel Opacity -->
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Voxel Alpha / Opacity</span>
+            <span id="val-voxel-opacity" class="font-mono-tech text-cyan-300">0.26</span>
+          </div>
+          <input id="slider-voxel-opacity" type="range" min="0.04" max="0.85" step="0.02" value="0.26">
+        </div>
+
+        <!-- Threshold Culling -->
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Minimum Value Threshold</span>
+            <span id="val-voxel-thresh" class="font-mono-tech text-cyan-300">8%</span>
+          </div>
+          <input id="slider-voxel-thresh" type="range" min="0" max="85" step="1" value="8">
+        </div>
+
+        <!-- Detected Energy Hold Duration before Fade -->
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Detection Hold Time</span>
+            <span id="val-energy-hold" class="font-mono-tech text-cyan-300">4.0 s</span>
+          </div>
+          <input id="slider-energy-hold" type="range" min="1.0" max="5.0" step="0.5" value="4.0">
+        </div>
+
+        <!-- Cross-Section Slice Plane -->
+        <div class="pt-2 border-t border-slate-800/80 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-300">Volumetric Cross-Section Slice</span>
+            <select id="slice-axis" class="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-[11px] text-cyan-300">
+              <option value="none">Full Room (No Cut)</option>
+              <option value="x">X-Axis Cutaway</option>
+              <option value="y">Y-Axis Ceiling Cut</option>
+              <option value="z">Z-Axis Depth Cut</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Slice Position</span>
+              <span id="val-slice-pos" class="font-mono-tech text-cyan-300">100%</span>
+            </div>
+            <input id="slider-slice-pos" type="range" min="10" max="100" step="2" value="100">
+          </div>
+        </div>
+
+        <!-- Programmable Thermodynamic Baseline Overrides -->
+        <div class="pt-2 border-t border-slate-800/80 space-y-2.5">
+          <span class="text-[11px] font-semibold text-slate-300 block">Programmable Chamber Atmosphere</span>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Ambient Temperature</span>
+              <span id="val-ambient-temp" class="font-mono-tech text-amber-300">293 K (20°C)</span>
+            </div>
+            <input id="slider-ambient-temp" type="range" min="255" max="340" step="1" value="293">
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Barometric Pressure</span>
+              <span id="val-ambient-press" class="font-mono-tech text-emerald-300">1013 hPa</span>
+            </div>
+            <input id="slider-ambient-press" type="range" min="850" max="1150" step="5" value="1013">
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: 2D & 3D GAUSSIAN SPLATTING PROPERTIES -->
+      <div id="tab-splats" class="space-y-3.5 hidden">
+        <div class="space-y-2 bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-cyan-300 text-[11px] uppercase">3D Volumetric Gaussians (3DGS)</span>
+            <input id="chk-3dgs" type="checkbox" checked class="accent-cyan-400">
+          </div>
+          <p class="text-[10px] text-slate-400">Anisotropic volumetric ellipsoids modeling penetrable media (smoke plumes, fog banks, forest canopy).</p>
+
+          <div class="space-y-1 pt-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">3DGS Cloud Density / Opacity</span>
+              <span id="val-3dgs-opacity" class="font-mono-tech text-cyan-300">0.48</span>
+            </div>
+            <input id="slider-3dgs-opacity" type="range" min="0.05" max="0.95" step="0.03" value="0.48">
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">3DGS Covariance Kernel Scale</span>
+              <span id="val-3dgs-scale" class="font-mono-tech text-cyan-300">1.00×</span>
+            </div>
+            <input id="slider-3dgs-scale" type="range" min="0.4" max="2.0" step="0.05" value="1.0">
+          </div>
+        </div>
+
+        <div class="space-y-2 bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-amber-300 text-[11px] uppercase">2D Surface Surfels (2DGS)</span>
+            <input id="chk-2dgs" type="checkbox" checked class="accent-amber-400">
+          </div>
+          <p class="text-[10px] text-slate-400">Oriented surface-aligned tangent discs with normals for specular wall, ground, trunk & target boundaries.</p>
+
+          <div class="space-y-1 pt-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">2DGS Surfel Disc Radius</span>
+              <span id="val-2dgs-scale" class="font-mono-tech text-amber-300">1.00×</span>
+            </div>
+            <input id="slider-2dgs-scale" type="range" min="0.4" max="1.8" step="0.05" value="1.0">
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Specular Reflectance Gain</span>
+              <span id="val-2dgs-spec" class="font-mono-tech text-amber-300">1.20</span>
+            </div>
+            <input id="slider-2dgs-spec" type="range" min="0.2" max="2.5" step="0.1" value="1.2">
+          </div>
+        </div>
+
+        <!-- Electromagnetic Splat Material Parameters -->
+        <div class="space-y-2.5 pt-1">
+          <span class="font-semibold text-slate-200 text-[11px] uppercase tracking-wider block">Programmable Splat EM Tensor</span>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Media Permittivity (ε' Real)</span>
+              <span id="val-splat-eps" class="font-mono-tech text-cyan-300">2.40</span>
+            </div>
+            <input id="slider-splat-eps" type="range" min="1.05" max="25.0" step="0.15" value="2.40">
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Dielectric Loss Factor (ε'' Imag)</span>
+              <span id="val-splat-loss" class="font-mono-tech text-rose-300">0.35</span>
+            </div>
+            <input id="slider-splat-loss" type="range" min="0.01" max="8.0" step="0.05" value="0.35">
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Surface Roughness (h_rms)</span>
+              <span id="val-splat-rough" class="font-mono-tech text-emerald-300">4.5 mm</span>
+            </div>
+            <input id="slider-splat-rough" type="range" min="0.2" max="25.0" step="0.3" value="4.5">
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: MOVING MULTI-MATERIAL OBJECTS & SAR RADAR -->
+      <div id="tab-targets" class="space-y-3.5 hidden">
+        <!-- SAR Carrier & Polarimetry -->
+        <div class="space-y-2 bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-cyan-300 text-[11px] uppercase">SAR Aperture Sensor</span>
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input id="chk-beam" type="checkbox" checked class="accent-cyan-400">
+              <span class="text-[10px] text-slate-300">Beam Cone</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Carrier Band</label>
+              <select id="sar-band" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-cyan-300">
+                <option value="L">L-Band (1.5 GHz)</option>
+                <option value="C">C-Band (5.4 GHz)</option>
+                <option value="X" selected>X-Band (9.6 GHz)</option>
+                <option value="Ka">Ka-Band (35 GHz)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400 block mb-1">Polarization</label>
+              <select id="sar-pol" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-amber-300">
+                <option value="HH" selected>HH (Horizontal)</option>
+                <option value="VV">VV (Vertical)</option>
+                <option value="HV">HV (Cross-Pol)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-1 pt-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Aperture Sweep Speed</span>
+              <span id="val-sar-speed" class="font-mono-tech text-cyan-300">1.0×</span>
+            </div>
+            <input id="slider-sar-speed" type="range" min="0" max="3.0" step="0.1" value="1.0">
+          </div>
+
+          <div class="space-y-1 pt-1">
+            <div class="flex justify-between">
+              <span class="text-slate-400">System NESZ Noise Floor</span>
+              <span id="val-sar-nesz" class="font-mono-tech text-rose-300">-34 dB</span>
+            </div>
+            <input id="slider-sar-nesz" type="range" min="-48" max="-15" step="1" value="-34">
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-[10px] text-slate-400">Survey Grid & GCP Markers</span>
+            <label class="inline-flex items-center gap-1 cursor-pointer">
+              <input id="chk-gcp-markers" type="checkbox" checked class="accent-emerald-400">
+              <span class="text-[10px] text-emerald-300 font-mono-tech">Show GCPs & Transect</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Moving Multi-Material Objects Manager -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-slate-200 text-[11px] uppercase tracking-wider">Moving Multi-Material Objects</span>
+            <button id="btn-add-target" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 transition">
+              + Add Object
+            </button>
+          </div>
+          <div id="target-list" class="space-y-2">
+            <!-- Populated dynamically via JS -->
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Right Drawer: Real-Time SAR Signal Telemetry & Engineering Survey Analytics -->
+  <aside id="right-drawer" class="fixed top-20 bottom-3 right-3 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] z-20 glass-panel rounded-2xl flex flex-col overflow-hidden transition-transform duration-300">
+    <!-- Right Drawer Tabs -->
+    <div class="grid grid-cols-3 border-b border-slate-800 bg-slate-900/60 p-1 gap-1">
+      <button data-rtab="sar-img" class="rtab-btn py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">SAR Imagery</button>
+      <button data-rtab="survey" class="rtab-btn py-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200">Survey & GCPs</button>
+      <button data-rtab="probe" class="rtab-btn py-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200">Voxel Probe</button>
+    </div>
+
+    <div class="p-3.5 overflow-y-auto panel-scroll flex-1 space-y-3 text-xs">
+
+      <!-- RIGHT TAB 1: FOCUSED SAR BACKPROJECTION, PAULI RGB, InSAR & A-SCOPE -->
+      <div id="rtab-sar-img" class="space-y-3">
+        <!-- 2D Ground-Range vs Cross-Range Focused SAR Image -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+          <div class="flex justify-between items-center gap-1">
+            <span class="text-[11px] font-semibold text-cyan-300">2D Focused SAR Map</span>
+            <select id="sar-img-mode" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] font-mono-tech text-amber-300">
+              <option value="intensity">Intensity σ⁰ (dB)</option>
+              <option value="pauli">Pauli RGB Polarimetry</option>
+              <option value="insar">InSAR Interferogram (Δφ)</option>
+              <option value="coherence">InSAR Coherence (γ)</option>
+            </select>
+          </div>
+          <canvas id="sar-image-canvas" class="w-full h-40 rounded-lg bg-[#03060c] border border-slate-800/90"></canvas>
+          <div class="flex justify-between text-[9px] font-mono-tech text-slate-400">
+            <span>Cross-Range (-6m W)</span>
+            <span id="sar-img-caption" class="text-cyan-400/90">Slant-to-Ground Projected</span>
+            <span>(+6m E)</span>
+          </div>
+          <!-- Pauli / InSAR Legend Strip -->
+          <div id="sar-img-legend" class="flex items-center justify-between text-[9px] font-mono-tech pt-0.5 text-slate-400">
+            <span>Shadow: &lt;-35 dB</span>
+            <span>Clutter: -20 dB</span>
+            <span class="text-amber-300">PEC/Corner: +14 dB</span>
+          </div>
+        </div>
+
+        <!-- A-Scope Range Profile Canvas -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-semibold text-slate-300">SAR A-Scope (Slant vs Ground Range)</span>
+            <span id="hud-peak-rcs" class="font-mono-tech text-[10px] text-emerald-400">Peak: -4.2 dBsm</span>
+          </div>
+          <canvas id="ascope-canvas" class="w-full h-24 rounded-lg bg-[#04070d] border border-slate-800/80"></canvas>
+          <div class="flex justify-between text-[9px] font-mono-tech text-slate-500">
+            <span>Near Range</span>
+            <span id="hud-doppler" class="text-amber-400">Doppler: +0 Hz</span>
+            <span>Far Range</span>
+          </div>
+        </div>
+
+        <!-- SAR Range-Time Waterfall Canvas -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-semibold text-slate-300">Aperture Phase History Waterfall</span>
+            <span id="hud-freq-badge" class="font-mono-tech text-[10px] text-cyan-300">X-BAND · HH</span>
+          </div>
+          <canvas id="waterfall-canvas" class="w-full h-20 rounded-lg bg-[#04070d] border border-slate-800/80"></canvas>
+        </div>
+      </div>
+
+      <!-- RIGHT TAB 2: SURVEY TRANSECT & GCP ERROR AUDIT -->
+      <div id="rtab-survey" class="space-y-3 hidden">
+        <!-- Cross-Sectional Elevation & Backscatter Transect -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-semibold text-emerald-300">Survey Cross-Section Transect</span>
+            <span id="val-transect-pos" class="font-mono-tech text-[10px] text-slate-300">Z = 0.00 m</span>
+          </div>
+          <input id="slider-transect-z" type="range" min="-5.5" max="5.5" step="0.25" value="0">
+          <canvas id="transect-canvas" class="w-full h-32 rounded-lg bg-[#03060c] border border-slate-800/90"></canvas>
+          <div class="flex justify-between text-[9px] font-mono-tech text-slate-400">
+            <span class="text-cyan-300">― True Surface DEM</span>
+            <span class="text-amber-300">-- SAR Phase Center</span>
+            <span class="text-rose-400">▮ Energy Dose</span>
+          </div>
+        </div>
+
+        <!-- Ground Control Points (GCP) RMSE Audit Table -->
+        <div class="bg-slate-900/85 border border-slate-800 rounded-xl p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">GCP Corner Reflector Audit</span>
+            <span id="gcp-rmse-badge" class="font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">RMSE: 0.042 m</span>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-relaxed">
+            Compares surveyed benchmark coordinates against SAR slant-range/Doppler solutions degraded by refractivity $N(P,T)$, canopy/smoke delay, and multipath.
+          </p>
+          <div id="gcp-table-container" class="space-y-1.5 max-h-48 overflow-y-auto panel-scroll font-mono-tech text-[10px]">
+            <!-- Populated dynamically via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT TAB 3: VOXEL & GEODETIC PROBE -->
+      <div id="rtab-probe" class="space-y-3 hidden">
+        <!-- Propagation & Environmental Attenuation Summary -->
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-2.5">
+            <span class="text-[10px] text-slate-400 block">2-Way Media Loss</span>
+            <span id="stat-attenuation" class="font-mono-tech text-sm font-semibold text-rose-400">1.84 dB</span>
+          </div>
+          <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-2.5">
+            <span class="text-[10px] text-slate-400 block">Mean SAR Dose</span>
+            <span id="stat-mean-energy" class="font-mono-tech text-sm font-semibold text-cyan-300">12.4 W/m²</span>
+          </div>
+          <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-2.5">
+            <span class="text-[10px] text-slate-400 block">Active 3D / 2D Splats</span>
+            <span id="stat-splat-count" class="font-mono-tech text-sm font-semibold text-amber-300">320 / 410</span>
+          </div>
+          <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-2.5">
+            <span class="text-[10px] text-slate-400 block">Signal-to-Clutter</span>
+            <span id="stat-clutter" class="font-mono-tech text-sm font-semibold text-emerald-300">+14.2 dB</span>
+          </div>
+        </div>
+
+        <!-- Interactive Voxel / Object Inspector -->
+        <div class="bg-slate-900/80 border border-cyan-500/30 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">Geodetic Voxel Probe</span>
+            <span class="text-[10px] text-slate-400">Click voxel or GCP</span>
+          </div>
+          <div id="probe-details" class="grid grid-cols-2 gap-y-1.5 gap-x-2 text-[11px] font-mono-tech">
+            <div class="text-slate-400">Cell Index:</div>
+            <div id="probe-coord" class="text-slate-100 text-right">[7, 4, 7]</div>
+
+            <div class="text-slate-400">Easting / Northing:</div>
+            <div id="probe-en" class="text-cyan-300 text-right">500000.0, 4000000.0</div>
+
+            <div class="text-slate-400">Elevation (Z):</div>
+            <div id="probe-elev" class="text-emerald-300 text-right">+3.00 m</div>
+
+            <div class="text-slate-400">Slant / Ground R:</div>
+            <div id="probe-ranges" class="text-amber-300 text-right">7.82m / 6.45m</div>
+
+            <div class="text-slate-400">Voxel Size:</div>
+            <div id="probe-size" class="text-slate-100 text-right">0.86 × 0.75 × 0.86 m</div>
+
+            <div class="text-slate-400">Energy Dose:</div>
+            <div id="probe-energy" class="text-cyan-300 text-right">28.4 W/m²</div>
+
+            <div class="text-slate-400">Temperature:</div>
+            <div id="probe-temp" class="text-amber-300 text-right">294.2 K (21.1°C)</div>
+
+            <div class="text-slate-400">Pressure:</div>
+            <div id="probe-press" class="text-emerald-300 text-right">1013.4 hPa</div>
+
+            <div class="text-slate-400">Permittivity ε:</div>
+            <div id="probe-eps" class="text-purple-300 text-right">1.04 - j0.02</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <script>
+    /**
+     * ============================================================================
+     * 3D SAR VOLUMETRIC VOXEL & 2D/3D GAUSSIAN SPLATTING ROOM SIMULATION
+     * ============================================================================
+     * Architectural Overview:
+     * 1. Chamber Dimensions: 12m (X) x 6m (Y) x 12m (Z), filled floor-to-ceiling
+     *    with programmable volumetric voxels (THREE.InstancedMesh).
+     * 2. Each voxel tracks:
+     *    - energy: RF Energy Deposition (W/m²) accumulated from the sweeping SAR beam
+     *    - temp: Temperature (Kelvin) driven by baseline + thermal plumes + moving wakes
+     *    - pressure: Barometric/thermal pressure (hPa)
+     *    - epsReal / epsImag: Complex relative permittivity (ε' - jε'')
+     * 3. Hybrid Gaussian Splatting Engine:
+     *    - 3D Volumetric Gaussians (3DGS): Soft additive/translucent anisotropic ellipsoids
+     *      for smoke plumes, advection fog banks, and forest tree canopies.
+     *    - 2D Surface Surfels (2DGS): Oriented flat elliptical discs aligned with
+     *      surface normals for room walls, terrain, tree trunks, and moving objects.
+     * 4. Moving Multi-Material Objects:
+     *    - PEC/Aluminum, Dry Concrete, Wet Biomass/Human Proxy, Dielectric Composite.
+     *    - Perturb underlying voxels (permittivity, thermal/pressure wakes, RF occlusion)
+     *      and generate real-time range/Doppler echoes in the SAR A-Scope & Waterfall.
+     */
+
+    // --------------------------------------------------------------------------
+    // 1. GLOBAL CONFIGURATION & PHYSICAL CONSTANTS
+    // --------------------------------------------------------------------------
+    const ROOM = {
+      width: 12.0,   // X: -6 to +6 m
+      height: 6.0,   // Y:  0 to +6 m (Floor to Ceiling)
+      depth: 12.0    // Z: -6 to +6 m
+    };
+
+    const FREQUENCY_BANDS = {
+      L:  { name: 'L-Band',  freqGHz: 1.5,  lambda: 0.200, mediaLossFactor: 0.22, foliagePenetration: 0.88, resolutionGain: 0.65 },
+      C:  { name: 'C-Band',  freqGHz: 5.4,  lambda: 0.055, mediaLossFactor: 0.55, foliagePenetration: 0.55, resolutionGain: 0.85 },
+      X:  { name: 'X-Band',  freqGHz: 9.6,  lambda: 0.031, mediaLossFactor: 1.00, foliagePenetration: 0.28, resolutionGain: 1.15 },
+      Ka: { name: 'Ka-Band', freqGHz: 35.0, lambda: 0.0086, mediaLossFactor: 2.85, foliagePenetration: 0.06, resolutionGain: 1.55 }
+    };
+
+    const MATERIALS = {
+      pec: {
+        name: 'PEC / Aluminum',
+        epsReal: 1.0,
+        epsImag: 1e6,
+        rcsBase: 14.0,       // dBsm strong reflector
+        absorption: 0.02,    // reflects almost everything
+        thermalEmit: 0.5,    // K delta
+        color: 0x38bdf8,
+        emissive: 0x0284c7
+      },
+      concrete: {
+        name: 'Dry Concrete',
+        epsReal: 5.5,
+        epsImag: 0.45,
+        rcsBase: 4.5,
+        absorption: 0.35,
+        thermalEmit: 1.8,
+        color: 0x94a3b8,
+        emissive: 0x334155
+      },
+      biomass: {
+        name: 'Wet Biomass / Human',
+        epsReal: 48.0,
+        epsImag: 16.5,
+        rcsBase: 1.2,
+        absorption: 0.88,    // high SAR energy deposition
+        thermalEmit: 12.0,   // warm body / metabolic heat
+        color: 0xf59e0b,
+        emissive: 0xb45309
+      },
+      composite: {
+        name: 'Dielectric Composite',
+        epsReal: 2.8,
+        epsImag: 0.08,
+        rcsBase: -6.5,       // low-observable stealth composite
+        absorption: 0.18,
+        thermalEmit: 2.5,
+        color: 0x10b981,
+        emissive: 0x047857
+      }
+    };
+
+    const ENV_PRESETS = {
+      indoor: {
+        label: 'Indoor',
+        ambientTemp: 294,
+        ambientPress: 1013,
+        splatEps: 4.8,
+        splatLoss: 0.25,
+        roughness: 2.0,
+        wallReflectivity: 0.92,
+        multipathFactor: 1.35,
+        skyBg: 0x06090f,
+        fogColor: 0x06090f,
+        fogDensity: 0.012
+      },
+      outdoor: {
+        label: 'Outdoor',
+        ambientTemp: 289,
+        ambientPress: 1016,
+        splatEps: 3.2,
+        splatLoss: 0.12,
+        roughness: 11.5,
+        wallReflectivity: 0.08,
+        multipathFactor: 0.25,
+        skyBg: 0x07111e,
+        fogColor: 0x07111e,
+        fogDensity: 0.008
+      },
+      smoke: {
+        label: 'Smoke',
+        ambientTemp: 318,
+        ambientPress: 1004,
+        splatEps: 1.85,
+        splatLoss: 1.45,
+        roughness: 5.0,
+        wallReflectivity: 0.65,
+        multipathFactor: 0.85,
+        skyBg: 0x110c0a,
+        fogColor: 0x1c1410,
+        fogDensity: 0.028
+      },
+      fog: {
+        label: 'Fog',
+        ambientTemp: 281,
+        ambientPress: 1021,
+        splatEps: 6.4,
+        splatLoss: 2.35,
+        roughness: 3.2,
+        wallReflectivity: 0.55,
+        multipathFactor: 0.70,
+        skyBg: 0x0b131c,
+        fogColor: 0x162230,
+        fogDensity: 0.032
+      },
+      forested: {
+        label: 'Forested',
+        ambientTemp: 287,
+        ambientPress: 1011,
+        splatEps: 14.5,
+        splatLoss: 3.10,
+        roughness: 16.0,
+        wallReflectivity: 0.18,
+        multipathFactor: 0.95,
+        skyBg: 0x06120c,
+        fogColor: 0x0a1c13,
+        fogDensity: 0.016
+      }
+    };
+
+    // Simulation Mutable State
+    const state = {
+      env: 'indoor',
+      units: 'm', // 'm' (Meters) or 'ftUS' (US Survey Feet: 1 m = 3937/1200 ftUS)
+      datumOriginE: 500000.0,
+      datumOriginN: 4000000.0,
+      paused: false,
+      simTime: 0,
+      // Voxel state
+      voxelVisible: true,
+      voxelMode: 'energy',
+      voxelResX: 14,
+      voxelResY: 8,
+      voxelResZ: 14,
+      voxelOpacity: 0.26,
+      voxelThreshold: 0.08,
+      sliceAxis: 'none',
+      slicePos: 1.0,
+      ambientTemp: 294,
+      ambientPress: 1013,
+      // Splat state
+      show3DGS: true,
+      show2DGS: true,
+      splat3DOpacity: 0.48,
+      splat3DScale: 1.0,
+      splat2DScale: 1.0,
+      splat2DSpecular: 1.2,
+      splatEps: 4.8,
+      splatLoss: 0.25,
+      splatRoughness: 2.0,
+      // SAR Radar & Survey state
+      showBeam: true,
+      showGcpMarkers: true,
+      sarBand: 'X',
+      sarPol: 'HH',
+      sarImgMode: 'intensity',
+      sarSpeed: 1.0,
+      neszDb: -34.0,
+      transectZ: 0.0,
+      sarPhase: 0,
+      energyHoldSeconds: 4.0,
+      sarPos: new THREE.Vector3(-4.5, 5.2, -5.4),
+      sarLookAt: new THREE.Vector3(0, 1.2, 0),
+      // Probe selection
+      selectedVoxelIndex: 420,
+      selectedTargetId: null
+    };
+
+    // US Survey Foot conversion helper (1 meter = 3937/1200 ftUS)
+    const FT_US_PER_M = 3937 / 1200;
+    function fmtLen(meters, decimals = 2) {
+      if (state.units === 'ftUS') {
+        return `${(meters * FT_US_PER_M).toFixed(decimals)} ftUS`;
+      }
+      return `${meters.toFixed(decimals)} m`;
+    }
+    function valLen(meters) {
+      return state.units === 'ftUS' ? meters * FT_US_PER_M : meters;
+    }
+
+    // --------------------------------------------------------------------------
+    // 2. THREE.JS SCENE, CAMERA, RENDERER & CONTROLS
+    // --------------------------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(ENV_PRESETS.indoor.skyBg);
+    scene.fog = new THREE.FogExp2(ENV_PRESETS.indoor.fogColor, ENV_PRESETS.indoor.fogDensity);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 120);
+    camera.position.set(11.5, 8.8, 12.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 2.5, 0);
+    controls.maxDistance = 32;
+    controls.minDistance = 3;
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.85);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xe0f2fe, 1.1);
+    dirLight.position.set(8, 14, 10);
+    scene.add(dirLight);
+
+    const rimLight = new THREE.PointLight(0x38bdf8, 1.2, 24);
+    rimLight.position.set(-5, 5, -5);
+    scene.add(rimLight);
+
+    // --------------------------------------------------------------------------
+    // 3. CHAMBER BOUNDARY & SAR APERTURE PLATFORM
+    // --------------------------------------------------------------------------
+    const roomGroup = new THREE.Group();
+    scene.add(roomGroup);
+
+    const boxGeo = new THREE.BoxGeometry(ROOM.width, ROOM.height, ROOM.depth);
+    const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+    const roomWireframe = new THREE.LineSegments(
+      edgesGeo,
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 })
+    );
+    roomWireframe.position.y = ROOM.height / 2;
+    roomGroup.add(roomWireframe);
+
+    const floorGrid = new THREE.GridHelper(ROOM.width, 12, 0x38bdf8, 0x1e293b);
+    floorGrid.position.y = 0.01;
+    roomGroup.add(floorGrid);
+
+    const railGeo = new THREE.CylinderGeometry(0.04, 0.04, ROOM.width, 12);
+    railGeo.rotateZ(Math.PI / 2);
+    const railMesh = new THREE.Mesh(railGeo, new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8, roughness: 0.25 }));
+    railMesh.position.set(0, 5.45, -5.55);
+    roomGroup.add(railMesh);
+
+    const sarPodGroup = new THREE.Group();
+    scene.add(sarPodGroup);
+
+    const podBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.28, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.2 })
+    );
+    sarPodGroup.add(podBody);
+
+    const beamLength = 11.5;
+    const beamConeGeo = new THREE.ConeGeometry(3.8, beamLength, 32, 1, true);
+    beamConeGeo.translate(0, -beamLength / 2, 0);
+    beamConeGeo.rotateX(-Math.PI / 2);
+    const sarBeamMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.11,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const sarBeamMesh = new THREE.Mesh(beamConeGeo, sarBeamMat);
+    sarPodGroup.add(sarBeamMesh);
+
+    const pulseRingGeo = new THREE.RingGeometry(0.85, 0.96, 32);
+    const pulseRingMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const pulseRing = new THREE.Mesh(pulseRingGeo, pulseRingMat);
+    sarPodGroup.add(pulseRing);
+
+    // --------------------------------------------------------------------------
+    // 4. FLOOR-TO-CEILING PROGRAMMABLE VOLUMETRIC VOXEL ENGINE
+    // --------------------------------------------------------------------------
+    let voxelMesh = null;
+    let voxelData = [];
+    const dummyObj = new THREE.Object3D();
+    const tempColor = new THREE.Color();
+
+    function createSurfelTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.55, 'rgba(255,255,255,0.65)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(canvas);
+    }
+    const tex2DSurfel = createSurfelTexture();
+
+    function buildVoxelGrid() {
+      if (voxelMesh) {
+        scene.remove(voxelMesh);
+        voxelMesh.geometry.dispose();
+        voxelMesh.material.dispose();
+      }
+
+      const nx = state.voxelResX;
+      const ny = Math.max(5, Math.round(nx * 0.58));
+      const nz = nx;
+      state.voxelResY = ny;
+      state.voxelResZ = nz;
+
+      const dx = ROOM.width / nx;
+      const dy = ROOM.height / ny;
+      const dz = ROOM.depth / nz;
+      const totalVoxels = nx * ny * nz;
+
+      document.getElementById('val-voxel-res').textContent = `${nx} × ${ny} × ${nz} (${totalVoxels.toLocaleString()})`;
+
+      const geo = new THREE.BoxGeometry(dx * 0.94, dy * 0.94, dz * 0.94);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: state.voxelOpacity,
+        depthWrite: false
+      });
+
+      voxelMesh = new THREE.InstancedMesh(geo, mat, totalVoxels);
+      voxelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+      voxelData = new Array(totalVoxels);
+      let idx = 0;
+
+      for (let ix = 0; ix < nx; ix++) {
+        const wx = -ROOM.width / 2 + (ix + 0.5) * dx;
+        for (let iy = 0; iy < ny; iy++) {
+          const wy = (iy + 0.5) * dy;
+          for (let iz = 0; iz < nz; iz++) {
+            const wz = -ROOM.depth / 2 + (iz + 0.5) * dz;
+
+            voxelData[idx] = {
+              ix, iy, iz,
+              x: wx, y: wy, z: wz,
+              dx, dy, dz,
+              energy: 0,
+              lastDetectedTime: -Infinity,
+              temp: state.ambientTemp,
+              pressure: state.ambientPress,
+              epsReal: 1.02,
+              epsImag: 0.01
+            };
+
+            dummyObj.position.set(wx, wy, wz);
+            dummyObj.scale.set(1, 1, 1);
+            dummyObj.updateMatrix();
+            voxelMesh.setMatrixAt(idx, dummyObj.matrix);
+            voxelMesh.setColorAt(idx, new THREE.Color(0x1d4ed8));
+            idx++;
+          }
+        }
+      }
+
+      voxelMesh.instanceMatrix.needsUpdate = true;
+      if (voxelMesh.instanceColor) voxelMesh.instanceColor.needsUpdate = true;
+      scene.add(voxelMesh);
+
+      applyEnvironmentToVoxels();
+      state.selectedVoxelIndex = Math.min(state.selectedVoxelIndex, totalVoxels - 1);
+      updateProbeUI();
+    }
+
+    function applyEnvironmentToVoxels() {
+      const env = state.env;
+      for (let i = 0; i < voxelData.length; i++) {
+        const v = voxelData[i];
+        const heightNorm = v.y / ROOM.height;
+        const radial = Math.hypot(v.x, v.z) / 6.0;
+
+        v.temp = state.ambientTemp - heightNorm * 2.5;
+        v.pressure = state.ambientPress - heightNorm * 0.72;
+        v.epsReal = 1.01;
+        v.epsImag = 0.005;
+
+        if (env === 'smoke') {
+          const plume = Math.exp(-radial * radial * 2.8) * (1.2 - heightNorm * 0.5);
+          v.temp += plume * 26.0;
+          v.pressure += plume * 4.5;
+          v.epsReal = 1.05 + plume * 0.9;
+          v.epsImag = 0.04 + plume * 0.85;
+        } else if (env === 'fog') {
+          const fogDensity = Math.max(0, 1.0 - heightNorm * 1.45);
+          v.temp -= fogDensity * 3.5;
+          v.pressure += fogDensity * 2.5;
+          v.epsReal = 1.15 + fogDensity * 2.6;
+          v.epsImag = 0.12 + fogDensity * 1.45;
+        } else if (env === 'forested') {
+          if (heightNorm > 0.42 && heightNorm < 0.92) {
+            const canopy = 0.5 + 0.5 * Math.sin(v.x * 1.3) * Math.cos(v.z * 1.3);
+            v.epsReal = 1.2 + canopy * 5.8;
+            v.epsImag = 0.15 + canopy * 1.9;
+          }
+        } else if (env === 'indoor') {
+          const nearWall = (Math.abs(v.x) > 4.9 || Math.abs(v.z) > 4.9 || v.y < 0.8 || v.y > 5.2);
+          if (nearWall) {
+            v.epsReal = 3.2;
+            v.epsImag = 0.18;
+          }
+        }
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 6.5 SURVEY GROUND CONTROL POINTS (GCPs) & TRANSECT LINE
+    // --------------------------------------------------------------------------
+    const surveyGroup = new THREE.Group();
+    scene.add(surveyGroup);
+
+    // 4 Trihedral Corner Reflector Benchmarks at known surveyed coordinates
+    const gcpBenchmarks = [
+      { id: 'GCP-01 (NW)', x: -4.2, y: 0.15, z: -4.2, measX: -4.2, measY: 0.15, measZ: -4.2, errM: 0, snrDb: 38 },
+      { id: 'GCP-02 (NE)', x:  4.2, y: 0.15, z: -4.2, measX:  4.2, measY: 0.15, measZ: -4.2, errM: 0, snrDb: 38 },
+      { id: 'GCP-03 (SW)', x: -4.2, y: 0.15, z:  4.2, measX: -4.2, measY: 0.15, measZ:  4.2, errM: 0, snrDb: 36 },
+      { id: 'GCP-04 (SE)', x:  4.2, y: 0.15, z:  4.2, measX:  4.2, measY: 0.15, measZ:  4.2, errM: 0, snrDb: 36 }
+    ];
+
+    gcpBenchmarks.forEach(gcp => {
+      const markerGroup = new THREE.Group();
+      markerGroup.position.set(gcp.x, gcp.y, gcp.z);
+
+      // Trihedral pyramid reflector + survey monument base
+      const triGeo = new THREE.ConeGeometry(0.28, 0.42, 3);
+      const triMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.65,
+        metalness: 0.9,
+        roughness: 0.15
+      });
+      const cone = new THREE.Mesh(triGeo, triMat);
+      cone.position.y = 0.21;
+      markerGroup.add(cone);
+
+      // Vertical plumb mast
+      const mastGeo = new THREE.CylinderGeometry(0.015, 0.015, 1.3, 8);
+      const mast = new THREE.Mesh(mastGeo, new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.7 }));
+      mast.position.y = 0.65;
+      markerGroup.add(mast);
+
+      surveyGroup.add(markerGroup);
+    });
+
+    // Interactive Cross-Section Transect Line across Chamber (East-West along X at Z = transectZ)
+    const transectPoints = [
+      new THREE.Vector3(-ROOM.width / 2, 0.06, 0),
+      new THREE.Vector3(ROOM.width / 2, 0.06, 0),
+      new THREE.Vector3(ROOM.width / 2, 2.2, 0),
+      new THREE.Vector3(-ROOM.width / 2, 2.2, 0),
+      new THREE.Vector3(-ROOM.width / 2, 0.06, 0)
+    ];
+    const transectGeo = new THREE.BufferGeometry().setFromPoints(transectPoints);
+    const transectLine = new THREE.Line(
+      transectGeo,
+      new THREE.LineBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.85 })
+    );
+    surveyGroup.add(transectLine);
+
+    // --------------------------------------------------------------------------
+    // 7. SAR ELECTROMAGNETIC SOLVER & REAL-TIME HUD VISUALIZERS
+    // --------------------------------------------------------------------------
+    const ascopeCanvas = document.getElementById('ascope-canvas');
+    const ascopeCtx = ascopeCanvas.getContext('2d');
+    const waterfallCanvas = document.getElementById('waterfall-canvas');
+    const waterfallCtx = waterfallCanvas.getContext('2d');
+    const sarImageCanvas = document.getElementById('sar-image-canvas');
+    const sarImageCtx = sarImageCanvas.getContext('2d');
+    const transectCanvas = document.getElementById('transect-canvas');
+    const transectCtx = transectCanvas.getContext('2d');
+
+    const RANGE_BINS = 96;
+    const rangeProfile = new Float32Array(RANGE_BINS);
+    const waterfallHistory = []; // Rolling rows of rangeProfile
+    const MAX_WATERFALL_ROWS = 64;
+
+    // 2D Focused SAR Image Grid (Cross-Range X: 64 bins, Ground-Range Z: 64 bins)
+    const SAR_IMG_W = 64;
+    const SAR_IMG_H = 64;
+    const sarImgIntensity = new Float32Array(SAR_IMG_W * SAR_IMG_H);
+    const sarImgPauliR = new Float32Array(SAR_IMG_W * SAR_IMG_H); // Double-bounce
+    const sarImgPauliG = new Float32Array(SAR_IMG_W * SAR_IMG_H); // Volume
+    const sarImgPauliB = new Float32Array(SAR_IMG_W * SAR_IMG_H); // Single-bounce
+    const sarImgInsarPhase = new Float32Array(SAR_IMG_W * SAR_IMG_H);
+    const sarImgCoherence = new Float32Array(SAR_IMG_W * SAR_IMG_H);
+
+    function resizeHudCanvases() {
+      [ascopeCanvas, waterfallCanvas, sarImageCanvas, transectCanvas].forEach(c => {
+        if (!c) return;
+        const rect = c.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          c.width = Math.floor(rect.width * window.devicePixelRatio);
+          c.height = Math.floor(rect.height * window.devicePixelRatio);
+        }
+      });
+    }
+
+    /**
+     * Synthesizes the SAR backscatter range profile (dBsm), updates GCP RMSE error metrics,
+     * and synthesizes the 2D Focused Backprojection / Pauli / InSAR grid.
+     */
+    function computeSarSignalFrame() {
+      const band = FREQUENCY_BANDS[state.sarBand];
+      const preset = ENV_PRESETS[state.env];
+      const pol = state.sarPol;
+
+      // Atmospheric Refractivity N = 77.6*(P/T) + wet term from dielectric loss
+      const refractivityN = 77.6 * (state.ambientPress / state.ambientTemp) + state.splatLoss * 18.5;
+      const refractivityEl = document.getElementById('hud-refractivity');
+      if (refractivityEl) refractivityEl.textContent = `${refractivityN.toFixed(1)} N-units`;
+
+      // Effective refractive index and local wavelength lambda_eff = lambda_0 / n_ref
+      const nRef = 1.0 + refractivityN * 1e-6;
+      const lambdaEff = band.lambda / nRef;
+      const kWave = (2.0 * Math.PI) / lambdaEff;
+
+      // Sensor Look Geometry (Azimuth, Incidence Angle, Grazing Angle)
+      const lookVec = new THREE.Vector3().subVectors(state.sarLookAt, state.sarPos);
+      const horizDist = Math.hypot(lookVec.x, lookVec.z);
+      const vertDist = Math.abs(lookVec.y);
+      const incidenceDeg = (Math.atan2(horizDist, vertDist) * 180) / Math.PI;
+      const grazingDeg = 90.0 - incidenceDeg;
+      const azDeg = ((Math.atan2(lookVec.x, lookVec.z) * 180) / Math.PI + 360) % 360;
+
+      const azEl = document.getElementById('hud-azimuth');
+      const incEl = document.getElementById('hud-incidence');
+      const neszEl = document.getElementById('hud-nesz');
+      if (azEl) azEl.textContent = `${azDeg.toFixed(1)}°`;
+      if (incEl) incEl.textContent = `${incidenceDeg.toFixed(1)}° / ${grazingDeg.toFixed(1)}°`;
+      if (neszEl) neszEl.textContent = `${state.neszDb.toFixed(1)} dB`;
+
+      // Beer-Lambert volumetric extinction coefficient kappa_e (Np/m) and two-way loss (dB)
+      const kappaExt = Math.max(0.002, (state.splatLoss * 0.095 + Math.max(0, state.splatEps - 1.0) * 0.008) * band.mediaLossFactor);
+      const meanSlantRange = 8.5;
+      const twoWayOpticalDepth = 2.0 * kappaExt * meanSlantRange;
+      const mediaLossDb = Math.max(0, 4.3429448 * twoWayOpticalDepth);
+      document.getElementById('stat-attenuation').textContent = `${mediaLossDb.toFixed(2)} dB`;
+
+      // Helper: Planar Fresnel reflection coefficient for HH, VV, or HV at incidence angle theta_i
+      function computeFresnelRefl(epsReal, epsImag, cosThetaI, polMode) {
+        const c = Math.max(0.05, Math.min(1.0, Math.abs(cosThetaI)));
+        const sin2 = Math.max(0.0, 1.0 - c * c);
+        // Complex permittivity eps_c = eps' - j*eps''
+        const er = Math.max(1.0, Math.min(80.0, epsReal));
+        const ei = Math.max(0.0, Math.min(200.0, epsImag));
+        // Root of (eps' - sin^2) - j*eps'' using magnitude/angle
+        const a = er - sin2;
+        const b = -ei;
+        const mag = Math.hypot(a, b);
+        const halfAngle = 0.5 * Math.atan2(b, a);
+        const sqrtMag = Math.sqrt(mag);
+        const sr = sqrtMag * Math.cos(halfAngle);
+        const si = sqrtMag * Math.sin(halfAngle);
+
+        if (polMode === 'HH') {
+          // R_HH = (cos(theta_i) - sqrt(eps - sin^2)) / (cos(theta_i) + sqrt(eps - sin^2))
+          const numR = c - sr;
+          const numI = -si;
+          const denR = c + sr;
+          const denI = si;
+          const denMag2 = Math.max(1e-6, denR * denR + denI * denI);
+          const rr = (numR * denR + numI * denI) / denMag2;
+          const ri = (numI * denR - numR * denI) / denMag2;
+          return { mag: Math.hypot(rr, ri), phase: Math.atan2(ri, rr) };
+        }
+
+        // VV: (eps * cos(theta_i) - sqrt(eps - sin^2)) / (eps * cos(theta_i) + sqrt(eps - sin^2))
+        const ecCosR = er * c;
+        const ecCosI = -ei * c;
+        const numR = ecCosR - sr;
+        const numI = ecCosI - si;
+        const denR = ecCosR + sr;
+        const denI = ecCosI + si;
+        const denMag2 = Math.max(1e-6, denR * denR + denI * denI);
+        const rr = (numR * denR + numI * denI) / denMag2;
+        const ri = (numI * denR - numR * denI) / denMag2;
+        let magVal = Math.hypot(rr, ri);
+        let phaseVal = Math.atan2(ri, rr);
+
+        if (polMode === 'HV') {
+          // Cross-pol depolarization depends on off-axis tilt & volumetric medium
+          const crossGain = (state.env === 'forested' || state.env === 'smoke') ? 0.34 : 0.09;
+          magVal *= crossGain;
+          phaseVal += Math.PI * 0.25;
+        }
+        return { mag: magVal, phase: phaseVal };
+      }
+
+      // Rayleigh roughness parameter h_R = k * sigma_h * cos(theta_i) (sigma_h in meters)
+      const sigmaH = state.splatRoughness * 1e-3;
+      const cosInc = Math.cos((incidenceDeg * Math.PI) / 180);
+      const rayleighH = kWave * sigmaH * Math.max(0.1, cosInc);
+      const coherentFactor = Math.exp(-2.0 * Math.min(6.0, rayleighH * rayleighH));
+
+      // Construct coherent scatterers (3DGS volume cells, 2DGS surface boundaries, moving targets)
+      const scatterers = [];
+      const clutterBaseDb = state.neszDb - 5.0;
+      const clutterLinearAmp = Math.pow(10, clutterBaseDb / 20.0);
+
+      // Add coherent volumetric 3DGS scatterers
+      for (let i = 0; i < splat3DRecords.length; i += 3) {
+        const rec = splat3DRecords[i];
+        const rVec = new THREE.Vector3().subVectors(rec.basePos, state.sarPos);
+        const slantR = Math.max(1.5, rVec.length());
+        const tau = kappaExt * slantR;
+        const twoWayAtten = Math.exp(-2.0 * tau);
+        const volAmp = clutterLinearAmp * (0.35 + state.splat3DOpacity * 0.9) * (1.15 - band.foliagePenetration) * twoWayAtten * (3.0 / slantR);
+        const rndPhase = ((i * 2.39996 + state.simTime * 0.6) % (Math.PI * 2));
+        scatterers.push({
+          slantR,
+          amp: volAmp,
+          phaseOffset: rndPhase
+        });
+      }
+
+      // Add coherent 2DGS wall/ground/trunk scatterers using Fresnel reflection
+      for (let i = 0; i < splat2DRecords.length; i += 4) {
+        const rec = splat2DRecords[i];
+        const toTx = new THREE.Vector3().subVectors(state.sarPos, rec.pos);
+        const slantR = Math.max(1.5, toTx.length());
+        const losUnit = toTx.clone().divideScalar(slantR);
+        const cosThetaI = Math.abs(losUnit.dot(rec.normal));
+        const fresnel = computeFresnelRefl(state.splatEps, state.splatLoss, cosThetaI, pol);
+        const tau = kappaExt * slantR;
+        const twoWayAtten = Math.exp(-2.0 * tau);
+        const reflGain = fresnel.mag * (coherentFactor * 0.75 + (1.0 - coherentFactor) * 0.35) * state.splat2DSpecular;
+        const surfAmp = clutterLinearAmp * (0.45 + reflGain * 2.4) * twoWayAtten * (3.5 / slantR);
+        scatterers.push({
+          slantR,
+          amp: surfAmp,
+          phaseOffset: fresnel.phase
+        });
+      }
+
+      // Add moving multi-material targets with Fresnel + Doppler phase
+      let peakRcs = -45.0;
+      let maxDoppler = 0;
+
+      movingTargets.forEach(t => {
+        const matInfo = MATERIALS[t.material];
+        const toTarget = new THREE.Vector3().subVectors(t.pos, state.sarPos);
+        const slantR = Math.max(1.5, toTarget.length());
+        const losDir = toTarget.clone().divideScalar(slantR);
+
+        const vRadial = t.vel.dot(losDir);
+        t.dopplerHz = (2.0 * vRadial) / lambdaEff;
+        if (Math.abs(t.dopplerHz) > Math.abs(maxDoppler)) {
+          maxDoppler = t.dopplerHz;
+        }
+
+        const beamDir = new THREE.Vector3().subVectors(state.sarLookAt, state.sarPos).normalize();
+        const angleOffBoresight = Math.acos(Math.max(-1, Math.min(1, beamDir.dot(losDir))));
+        const beamGainLin = angleOffBoresight < 0.52 ? Math.pow(10, ((1.0 - angleOffBoresight / 0.52) * 8.5) / 20.0) : 0.2;
+
+        // Effective normal oriented toward radar for dominant target face
+        const cosThetaI = Math.max(0.25, Math.cos(angleOffBoresight * 0.6));
+        const fresnel = computeFresnelRefl(matInfo.epsReal, matInfo.epsImag, cosThetaI, pol);
+        const tau = kappaExt * slantR;
+        const twoWayAtten = Math.exp(-2.0 * tau);
+
+        const baseLinearAmp = Math.pow(10, matInfo.rcsBase / 20.0);
+        const targetAmp = baseLinearAmp * (0.35 + fresnel.mag * 1.35) * beamGainLin * twoWayAtten * (4.0 / slantR);
+        const dopplerPhase = 2.0 * Math.PI * t.dopplerHz * state.simTime;
+
+        scatterers.push({
+          slantR,
+          amp: targetAmp,
+          phaseOffset: fresnel.phase + dopplerPhase
+        });
+
+        // Multipath bounce ghost for high-reflectivity/concrete targets in multipath environments
+        if ((t.material === 'pec' || t.material === 'concrete') && preset.multipathFactor > 0.55) {
+          const ghostSlantR = slantR + 1.85;
+          const ghostTau = kappaExt * ghostSlantR;
+          scatterers.push({
+            slantR: ghostSlantR,
+            amp: targetAmp * 0.36 * preset.multipathFactor * Math.exp(-2.0 * ghostTau),
+            phaseOffset: fresnel.phase + dopplerPhase + Math.PI * 0.5
+          });
+        }
+      });
+
+      // Coherent Complex Phasor Accumulation across range bins: E_rx = sum(A_m * exp(-j * 2 * k * R_m))
+      const thermalNoiseFloorLin = Math.pow(10, (state.neszDb - 6.0) / 20.0);
+      const binWidthR = 14.0 / RANGE_BINS;
+      const effectiveResolutionBins = Math.max(1.1, 2.2 / band.resolutionGain);
+
+      for (let b = 0; b < RANGE_BINS; b++) {
+        const binRange = 2.0 + (b + 0.5) * binWidthR;
+        let sumRe = 0.0;
+        let sumIm = 0.0;
+
+        for (let s = 0; s < scatterers.length; s++) {
+          const sc = scatterers[s];
+          const dr = binRange - sc.slantR;
+          if (Math.abs(dr) < effectiveResolutionBins * binWidthR * 2.2) {
+            const rangeWeight = Math.exp(-(dr * dr) / (2.0 * (effectiveResolutionBins * binWidthR) ** 2));
+            const totalPhase = -2.0 * kWave * sc.slantR + sc.phaseOffset;
+            const aEff = sc.amp * rangeWeight;
+            sumRe += aEff * Math.cos(totalPhase);
+            sumIm += aEff * Math.sin(totalPhase);
+          }
+        }
+
+        // Add complex receiver thermal noise
+        const nPhase = Math.random() * Math.PI * 2;
+        sumRe += thermalNoiseFloorLin * 0.45 * Math.cos(nPhase);
+        sumIm += thermalNoiseFloorLin * 0.45 * Math.sin(nPhase);
+
+        const powerLin = Math.max(1e-12, sumRe * sumRe + sumIm * sumIm);
+        const powerDb = 10.0 * Math.log10(powerLin) + 12.0;
+        rangeProfile[b] = Math.max(state.neszDb - 14.0, powerDb);
+        if (rangeProfile[b] > peakRcs) {
+          peakRcs = rangeProfile[b];
+        }
+      }
+
+      document.getElementById('hud-peak-rcs').textContent = `Peak: ${peakRcs.toFixed(1)} dBsm`;
+      document.getElementById('hud-doppler').textContent = `Doppler: ${maxDoppler >= 0 ? '+' : ''}${maxDoppler.toFixed(0)} Hz`;
+      document.getElementById('stat-clutter').textContent = `${(peakRcs - clutterBaseDb).toFixed(1)} dB`;
+
+      waterfallHistory.unshift(Float32Array.from(rangeProfile));
+      if (waterfallHistory.length > MAX_WATERFALL_ROWS) {
+        waterfallHistory.pop();
+      }
+
+      // Compute Ground Control Point (GCP) Surveying Errors & RMSE
+      updateGcpSurveyAudit(refractivityN, mediaLossDb, band);
+
+      // Compute 2D Focused Backprojection / Pauli / InSAR Image Grid
+      computeFocusedSarImage(band, preset, mediaLossDb);
+    }
+
+    /**
+     * Computes realistic surveying positioning error for each GCP Corner Reflector
+     * caused by atmospheric refractivity N(P,T), media attenuation, and multipath.
+     */
+    function updateGcpSurveyAudit(refractivityN, mediaLossDb, band) {
+      let sumSqErr = 0;
+      const delayFactor = (refractivityN - 280) * 0.00045 + mediaLossDb * 0.012;
+
+      gcpBenchmarks.forEach((gcp, idx) => {
+        const slantR = state.sarPos.distanceTo(new THREE.Vector3(gcp.x, gcp.y, gcp.z));
+        // Range bias due to propagation velocity slowdown n = 1 + N*10^-6 + canopy/smoke scattering
+        const rangeBias = delayFactor * (slantR / 8.0) / band.resolutionGain;
+        const azimuthJitter = Math.sin(state.simTime * 1.3 + idx * 2.1) * (0.008 + mediaLossDb * 0.004);
+        const elevBias = (state.env === 'forested' ? 0.065 : 0.012) * (1.1 - band.foliagePenetration);
+
+        gcp.measX = gcp.x + azimuthJitter;
+        gcp.measY = gcp.y + elevBias;
+        gcp.measZ = gcp.z + rangeBias;
+
+        const dx = gcp.measX - gcp.x;
+        const dy = gcp.measY - gcp.y;
+        const dz = gcp.measZ - gcp.z;
+        gcp.errM = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        gcp.snrDb = Math.max(4.0, 42.0 - mediaLossDb * 2.2 - (slantR * 0.6));
+        sumSqErr += gcp.errM * gcp.errM;
+      });
+
+      const rmseM = Math.sqrt(sumSqErr / gcpBenchmarks.length);
+      const badge = document.getElementById('gcp-rmse-badge');
+      if (badge) {
+        badge.textContent = `3D RMSE: ${fmtLen(rmseM, 3)}`;
+      }
+
+      const tableEl = document.getElementById('gcp-table-container');
+      if (tableEl && !document.getElementById('rtab-survey').classList.contains('hidden')) {
+        tableEl.innerHTML = gcpBenchmarks.map(g => {
+          const eTrue = state.datumOriginE + g.x;
+          const nTrue = state.datumOriginN + g.z;
+          const errColor = g.errM < 0.05 ? 'text-emerald-400' : (g.errM < 0.14 ? 'text-amber-300' : 'text-rose-400');
+          return `
+            <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-2 flex flex-col gap-1">
+              <div class="flex justify-between items-center">
+                <span class="text-amber-300 font-semibold">${g.id}</span>
+                <span class="${errColor} font-bold">Δ3D: ${fmtLen(g.errM, 3)}</span>
+              </div>
+              <div class="flex justify-between text-[9px] text-slate-400">
+                <span>E:${eTrue.toFixed(2)} N:${nTrue.toFixed(2)}</span>
+                <span>SNR: ${g.snrDb.toFixed(1)} dB</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    /**
+     * Synthesizes a 64x64 2D Ground-Range (Z) vs Cross-Range (X) focused SAR reflectivity map,
+     * including Pauli RGB decomposition, InSAR interferometric phase, and radar shadows.
+     */
+    function computeFocusedSarImage(band, preset, mediaLossDb) {
+      const invW = 1.0 / (SAR_IMG_W - 1);
+      const invH = 1.0 / (SAR_IMG_H - 1);
+
+      for (let gy = 0; gy < SAR_IMG_H; gy++) {
+        // World Z from -6m (near rail) to +6m (far wall)
+        const wz = -ROOM.depth / 2 + gy * invH * ROOM.depth;
+        for (let gx = 0; gx < SAR_IMG_W; gx++) {
+          // World X from -6m (West) to +6m (East)
+          const wx = -ROOM.width / 2 + gx * invW * ROOM.width;
+          const idx = gy * SAR_IMG_W + gx;
+
+          // Base ground/volume clutter
+          const speckle = (Math.sin(wx * 5.3 + wz * 4.7 + state.simTime * 0.4) * 0.5 + 0.5) * 6.0;
+          let singleBounce = -26.0 + speckle - mediaLossDb * 0.4;
+          let doubleBounce = -34.0 + (preset.multipathFactor * 8.0);
+          let volumeScatter = -32.0 + (state.splat3DOpacity * 18.0 * (1.15 - band.foliagePenetration));
+
+          // Indoor / Forested boundary bright lines
+          if (state.env === 'indoor' && (wz > 5.5 || wx < -5.5)) {
+            doubleBounce += 22.0 * state.splat2DSpecular;
+          }
+          if (state.env === 'forested') {
+            volumeScatter += 11.0 * Math.max(0, Math.sin(wx * 1.4) * Math.cos(wz * 1.4));
+          }
+
+          // GCP Corner Reflectors bright trihedral signatures
+          for (let g = 0; g < gcpBenchmarks.length; g++) {
+            const gcp = gcpBenchmarks[g];
+            const d2 = (wx - gcp.x) ** 2 + (wz - gcp.z) ** 2;
+            if (d2 < 0.45) {
+              const boost = (1.0 - d2 / 0.45) * 34.0;
+              singleBounce += boost;
+              doubleBounce += boost * 0.85;
+            }
+          }
+
+          // Moving Targets + Down-Range Radar Shadow Zones + Multipath Ghosts
+          let targetPhaseShift = 0;
+          let coherence = Math.max(0.15, 0.94 - mediaLossDb * 0.08 - state.splat3DOpacity * 0.18);
+
+          for (let m = 0; m < movingTargets.length; m++) {
+            const t = movingTargets[m];
+            const matInfo = MATERIALS[t.material];
+            const dx = wx - t.pos.x;
+            const dz = wz - t.pos.z;
+            const d2 = dx * dx + dz * dz;
+
+            // Focused target impulse response
+            const focusRadius = 0.65 / band.resolutionGain;
+            if (d2 < focusRadius) {
+              const w = 1.0 - d2 / focusRadius;
+              const rcs = (matInfo.rcsBase + 22.0) * w;
+              singleBounce = Math.max(singleBounce, rcs);
+              if (t.material === 'pec' || t.material === 'concrete') {
+                doubleBounce = Math.max(doubleBounce, rcs * 0.92);
+              } else {
+                volumeScatter = Math.max(volumeScatter, rcs * 0.85);
+              }
+              // InSAR differential phase from target velocity displacement
+              targetPhaseShift += (4.0 * Math.PI * t.dopplerHz * 0.025) * w;
+              coherence = 0.96;
+            }
+
+            // Radar Shadow Zone cast down-range (+Z behind opaque targets)
+            if (dz > 0.35 && dz < 3.4 && Math.abs(dx) < 0.55) {
+              singleBounce -= 18.0;
+              doubleBounce -= 18.0;
+              volumeScatter -= 14.0;
+              coherence *= 0.45;
+            }
+
+            // Multipath Ghost echo further down-range for metallic/concrete targets
+            if ((t.material === 'pec' || t.material === 'concrete') && preset.multipathFactor > 0.6) {
+              const ghostDz = wz - (t.pos.z + 2.1);
+              const gd2 = dx * dx + ghostDz * ghostDz;
+              if (gd2 < 0.5) {
+                doubleBounce = Math.max(doubleBounce, (matInfo.rcsBase + 10.0) * (1.0 - gd2 / 0.5));
+              }
+            }
+          }
+
+          // Total Intensity (dB)
+          const totalDb = Math.max(state.neszDb, Math.max(singleBounce, Math.max(doubleBounce, volumeScatter)));
+          sarImgIntensity[idx] = totalDb;
+          sarImgPauliR[idx] = doubleBounce;
+          sarImgPauliG[idx] = volumeScatter;
+          sarImgPauliB[idx] = singleBounce;
+
+          // InSAR topographic + displacement interferometric fringes
+          const topoFringe = (wx * 0.85 + wz * 1.15) * (1.5 / band.lambda) * 0.18;
+          sarImgInsarPhase[idx] = ((topoFringe + targetPhaseShift) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          sarImgCoherence[idx] = coherence;
+        }
+      }
+    }
+
+    /**
+     * Scientific Colormap Helper (Inferno / Viridis / Thermal / Pressure)
+     */
+    function mapScalarToColor(t, mode, targetColor) {
+      const clamped = Math.max(0, Math.min(1, t));
+      if (mode === 'energy') {
+        // Deep Navy -> Cyan -> Emerald -> Amber -> Crimson
+        if (clamped < 0.25) {
+          targetColor.setRGB(0.05, 0.15 + clamped * 2.2, 0.45 + clamped * 2.0);
+        } else if (clamped < 0.55) {
+          const u = (clamped - 0.25) / 0.30;
+          targetColor.setRGB(0.05 + u * 0.15, 0.70 + u * 0.2, 0.95 - u * 0.55);
+        } else if (clamped < 0.8) {
+          const u = (clamped - 0.55) / 0.25;
+          targetColor.setRGB(0.2 + u * 0.78, 0.9 - u * 0.25, 0.4 - u * 0.35);
+        } else {
+          const u = (clamped - 0.8) / 0.2;
+          targetColor.setRGB(0.98, 0.65 - u * 0.5, 0.05 + u * 0.15);
+        }
+      } else if (mode === 'temperature') {
+        // Cold Indigo -> Teal -> Yellow -> Hot Red
+        targetColor.setHSL(0.66 * (1.0 - clamped), 0.88, 0.48 + clamped * 0.12);
+      } else if (mode === 'pressure') {
+        // Low Violet -> Sky Blue -> Mint Emerald
+        targetColor.setHSL(0.75 - clamped * 0.38, 0.82, 0.50);
+      } else {
+        // Permittivity: Slate Blue -> Magenta -> Bright Amber
+        targetColor.setHSL(0.62 + clamped * 0.45, 0.85, 0.52);
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 5. HYBRID 3D & 2D GAUSSIAN SPLATTING ENGINE (3DGS + 2DGS)
+    // --------------------------------------------------------------------------
+    const splatGroup = new THREE.Group();
+    scene.add(splatGroup);
+
+    let splat3DMesh = null; // InstancedMesh of 3D ellipsoidal Gaussian blobs
+    let splat2DMesh = null; // InstancedMesh of 2D oriented surface surfels
+    let splat3DRecords = [];
+    let splat2DRecords = [];
+
+    /**
+     * Generates 3D Volumetric Gaussians & 2D Surface Surfels tailored to the environment
+     */
+    function rebuildGaussianSplats() {
+      if (splat3DMesh) {
+        splatGroup.remove(splat3DMesh);
+        splat3DMesh.geometry.dispose();
+        splat3DMesh.material.dispose();
+      }
+      if (splat2DMesh) {
+        splatGroup.remove(splat2DMesh);
+        splat2DMesh.geometry.dispose();
+        splat2DMesh.material.dispose();
+      }
+
+      splat3DRecords = [];
+      splat2DRecords = [];
+
+      const env = state.env;
+
+      // A. Populate 2D Surface Surfels (Walls, Floor, Trunks, Hard Scatterers)
+      if (env === 'indoor') {
+        // Left Wall (x = -5.95), Back Wall (z = +5.95), Floor (y = 0.03)
+        for (let i = 0; i < 140; i++) {
+          const u = (Math.random() - 0.5) * 11.4;
+          const v = Math.random() * 5.6 + 0.2;
+          splat2DRecords.push({
+            pos: new THREE.Vector3(-5.96, v, u),
+            normal: new THREE.Vector3(1, 0, 0),
+            scale: new THREE.Vector3(0.85, 0.85, 1),
+            color: new THREE.Color(0x38bdf8).lerp(new THREE.Color(0x1e293b), 0.45),
+            type: 'wall'
+          });
+        }
+        for (let i = 0; i < 140; i++) {
+          const u = (Math.random() - 0.5) * 11.4;
+          const v = Math.random() * 5.6 + 0.2;
+          splat2DRecords.push({
+            pos: new THREE.Vector3(u, v, 5.96),
+            normal: new THREE.Vector3(0, 0, -1),
+            scale: new THREE.Vector3(0.85, 0.85, 1),
+            color: new THREE.Color(0x38bdf8).lerp(new THREE.Color(0x1e293b), 0.45),
+            type: 'wall'
+          });
+        }
+        for (let i = 0; i < 160; i++) {
+          splat2DRecords.push({
+            pos: new THREE.Vector3((Math.random() - 0.5) * 11.5, 0.03, (Math.random() - 0.5) * 11.5),
+            normal: new THREE.Vector3(0, 1, 0),
+            scale: new THREE.Vector3(0.95, 0.95, 1),
+            color: new THREE.Color(0x0ea5e9).lerp(new THREE.Color(0x0f172a), 0.55),
+            type: 'floor'
+          });
+        }
+      } else if (env === 'outdoor' || env === 'fog' || env === 'smoke') {
+        // Ground terrain surfels
+        const count = env === 'outdoor' ? 280 : 180;
+        for (let i = 0; i < count; i++) {
+          const gx = (Math.random() - 0.5) * 11.6;
+          const gz = (Math.random() - 0.5) * 11.6;
+          const tiltX = (Math.random() - 0.5) * 0.28;
+          const tiltZ = (Math.random() - 0.5) * 0.28;
+          splat2DRecords.push({
+            pos: new THREE.Vector3(gx, 0.04, gz),
+            normal: new THREE.Vector3(tiltX, 1, tiltZ).normalize(),
+            scale: new THREE.Vector3(0.85 + Math.random() * 0.5, 0.85 + Math.random() * 0.5, 1),
+            color: env === 'outdoor' ? new THREE.Color(0x64748b) : new THREE.Color(0x334155),
+            type: 'terrain'
+          });
+        }
+      } else if (env === 'forested') {
+        // Forest soil surfels + vertical tree trunk surfels (double-bounce corner reflectors!)
+        for (let i = 0; i < 200; i++) {
+          splat2DRecords.push({
+            pos: new THREE.Vector3((Math.random() - 0.5) * 11.6, 0.04, (Math.random() - 0.5) * 11.6),
+            normal: new THREE.Vector3((Math.random() - 0.5) * 0.35, 1, (Math.random() - 0.5) * 0.35).normalize(),
+            scale: new THREE.Vector3(0.9, 0.9, 1),
+            color: new THREE.Color(0x4d3826),
+            type: 'soil'
+          });
+        }
+        // 9 Tree Trunks composed of cylindrical rings of 2DGS surfels
+        const treeCoords = [
+          [-3.6, -2.8], [-3.2, 2.5], [-0.5, -3.5], [0.4, 0.6], [3.5, -2.6],
+          [3.8, 2.4], [-1.8, 3.8], [2.1, -0.4], [-4.2, 0.1]
+        ];
+        treeCoords.forEach(([tx, tz]) => {
+          for (let h = 0.25; h <= 3.6; h += 0.35) {
+            for (let a = 0; a < 6; a++) {
+              const theta = (a / 6) * Math.PI * 2;
+              const nx = Math.cos(theta);
+              const nz = Math.sin(theta);
+              splat2DRecords.push({
+                pos: new THREE.Vector3(tx + nx * 0.24, h, tz + nz * 0.24),
+                normal: new THREE.Vector3(nx, 0.05, nz).normalize(),
+                scale: new THREE.Vector3(0.32, 0.45, 1),
+                color: new THREE.Color(0x78553a),
+                type: 'trunk'
+              });
+            }
+          }
+        });
+      }
+
+      // B. Populate 3D Volumetric Gaussians (Smoke Plumes, Fog Banks, Tree Canopy, Dust/Clutter)
+      if (env === 'indoor') {
+        // Subtle RF multipath / airborne dust 3DGS nodes near corners
+        for (let i = 0; i < 70; i++) {
+          splat3DRecords.push({
+            basePos: new THREE.Vector3((Math.random() - 0.5) * 10, 0.5 + Math.random() * 4.8, (Math.random() - 0.5) * 10),
+            scale: new THREE.Vector3(0.6 + Math.random() * 0.6, 0.4 + Math.random() * 0.5, 0.6 + Math.random() * 0.6),
+            color: new THREE.Color(0x38bdf8),
+            phase: Math.random() * Math.PI * 2,
+            driftAmp: 0.15
+          });
+        }
+      } else if (env === 'outdoor') {
+        // Low ground scrub / atmospheric scatter 3DGS
+        for (let i = 0; i < 95; i++) {
+          splat3DRecords.push({
+            basePos: new THREE.Vector3((Math.random() - 0.5) * 11, 0.25 + Math.random() * 1.1, (Math.random() - 0.5) * 11),
+            scale: new THREE.Vector3(0.9 + Math.random() * 0.8, 0.45 + Math.random() * 0.4, 0.9 + Math.random() * 0.8),
+            color: new THREE.Color(0x34d399),
+            phase: Math.random() * Math.PI * 2,
+            driftAmp: 0.25
+          });
+        }
+      } else if (env === 'smoke') {
+        // Dense billowing 3DGS smoke plumes rising floor-to-ceiling
+        for (let i = 0; i < 290; i++) {
+          const t = Math.random();
+          const spread = 1.2 + t * 3.8;
+          const angle = Math.random() * Math.PI * 2;
+          const r = Math.random() * spread;
+          splat3DRecords.push({
+            basePos: new THREE.Vector3(Math.cos(angle) * r, 0.3 + t * 5.4, Math.sin(angle) * r),
+            scale: new THREE.Vector3(1.1 + Math.random() * 1.3, 0.85 + Math.random() * 1.0, 1.1 + Math.random() * 1.3),
+            color: new THREE.Color(0x94a3b8).lerp(new THREE.Color(0xf97316), (1.0 - t) * 0.38),
+            phase: Math.random() * Math.PI * 2,
+            driftAmp: 0.55
+          });
+        }
+      } else if (env === 'fog') {
+        // Thick stratified advection fog bank filling lower & mid chamber
+        for (let i = 0; i < 310; i++) {
+          const y = Math.pow(Math.random(), 1.45) * 4.6 + 0.2;
+          splat3DRecords.push({
+            basePos: new THREE.Vector3((Math.random() - 0.5) * 11.2, y, (Math.random() - 0.5) * 11.2),
+            scale: new THREE.Vector3(1.6 + Math.random() * 1.5, 0.55 + Math.random() * 0.45, 1.6 + Math.random() * 1.5),
+            color: new THREE.Color(0xbae6fd).lerp(new THREE.Color(0x64748b), 0.35),
+            phase: Math.random() * Math.PI * 2,
+            driftAmp: 0.42
+          });
+        }
+      } else if (env === 'forested') {
+        // Rich multi-layered 3DGS tree canopy crowns (high HV depolarization scatterers)
+        const treeCoords = [
+          [-3.6, -2.8], [-3.2, 2.5], [-0.5, -3.5], [0.4, 0.6], [3.5, -2.6],
+          [3.8, 2.4], [-1.8, 3.8], [2.1, -0.4], [-4.2, 0.1]
+        ];
+        treeCoords.forEach(([tx, tz]) => {
+          for (let k = 0; k < 34; k++) {
+            const theta = Math.random() * Math.PI * 2;
+            const rad = Math.random() * 1.65;
+            const cy = 2.8 + Math.random() * 2.7;
+            splat3DRecords.push({
+              basePos: new THREE.Vector3(tx + Math.cos(theta) * rad, cy, tz + Math.sin(theta) * rad),
+              scale: new THREE.Vector3(0.95 + Math.random() * 0.7, 0.65 + Math.random() * 0.5, 0.95 + Math.random() * 0.7),
+              color: new THREE.Color(0x10b981).lerp(new THREE.Color(0x065f46), Math.random() * 0.65),
+              phase: Math.random() * Math.PI * 2,
+              driftAmp: 0.14
+            });
+          }
+        });
+      }
+
+      // Instantiate 3DGS Ellipsoids
+      if (splat3DRecords.length > 0) {
+        const geo3D = new THREE.SphereGeometry(0.65, 14, 12);
+        const mat3D = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: state.splat3DOpacity * 0.32,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+        splat3DMesh = new THREE.InstancedMesh(geo3D, mat3D, splat3DRecords.length);
+        splat3DMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        splat3DRecords.forEach((rec, idx) => {
+          dummyObj.position.copy(rec.basePos);
+          dummyObj.rotation.set(0, 0, 0);
+          dummyObj.scale.copy(rec.scale).multiplyScalar(state.splat3DScale);
+          dummyObj.updateMatrix();
+          splat3DMesh.setMatrixAt(idx, dummyObj.matrix);
+          splat3DMesh.setColorAt(idx, rec.color);
+        });
+        splat3DMesh.instanceMatrix.needsUpdate = true;
+        if (splat3DMesh.instanceColor) splat3DMesh.instanceColor.needsUpdate = true;
+        splatGroup.add(splat3DMesh);
+      }
+
+      // Instantiate 2DGS Oriented Surfels
+      if (splat2DRecords.length > 0) {
+        const geo2D = new THREE.PlaneGeometry(0.85, 0.85);
+        const mat2D = new THREE.MeshBasicMaterial({
+          map: tex2DSurfel,
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        splat2DMesh = new THREE.InstancedMesh(geo2D, mat2D, splat2DRecords.length);
+        const upVec = new THREE.Vector3(0, 0, 1);
+        const quat = new THREE.Quaternion();
+        splat2DRecords.forEach((rec, idx) => {
+          dummyObj.position.copy(rec.pos);
+          quat.setFromUnitVectors(upVec, rec.normal);
+          dummyObj.quaternion.copy(quat);
+          dummyObj.scale.copy(rec.scale).multiplyScalar(state.splat2DScale);
+          dummyObj.updateMatrix();
+          splat2DMesh.setMatrixAt(idx, dummyObj.matrix);
+          splat2DMesh.setColorAt(idx, rec.color);
+        });
+        splat2DMesh.instanceMatrix.needsUpdate = true;
+        if (splat2DMesh.instanceColor) splat2DMesh.instanceColor.needsUpdate = true;
+        splatGroup.add(splat2DMesh);
+      }
+
+      document.getElementById('stat-splat-count').textContent = `${splat3DRecords.length} / ${splat2DRecords.length}`;
+    }
+
+    // --------------------------------------------------------------------------
+    // 6. MOVING MULTI-MATERIAL OBJECTS ENGINE
+    // --------------------------------------------------------------------------
+    const targetsGroup = new THREE.Group();
+    scene.add(targetsGroup);
+    let movingTargets = [];
+    let nextTargetId = 1;
+
+    /**
+     * Creates a moving multi-material target with an embedded 2DGS surfel shell
+     */
+    function addMovingTarget(config = {}) {
+      const id = nextTargetId++;
+      const matKey = config.material || 'pec';
+      const matInfo = MATERIALS[matKey];
+      const trajectory = config.trajectory || (id % 2 === 1 ? 'orbit' : 'patrol');
+      const speed = config.speed !== undefined ? config.speed : 1.1;
+      const altitude = config.altitude !== undefined ? config.altitude : (1.1 + (id % 3) * 1.15);
+
+      const group = new THREE.Group();
+
+      // Core 3D geometry based on material role
+      let coreGeo;
+      if (matKey === 'pec') {
+        // Corner-reflector / metallic octahedron-box assembly
+        coreGeo = new THREE.OctahedronGeometry(0.55, 0);
+      } else if (matKey === 'concrete') {
+        coreGeo = new THREE.BoxGeometry(0.85, 0.85, 0.85);
+      } else if (matKey === 'biomass') {
+        coreGeo = new THREE.CylinderGeometry(0.32, 0.38, 1.35, 14);
+      } else {
+        // Dielectric UAV / wedge proxy
+        coreGeo = new THREE.ConeGeometry(0.52, 1.1, 4);
+        coreGeo.rotateX(Math.PI / 2);
+      }
+
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: matInfo.color,
+        emissive: matInfo.emissive,
+        emissiveIntensity: 0.45,
+        metalness: matKey === 'pec' ? 0.9 : 0.25,
+        roughness: matKey === 'pec' ? 0.15 : 0.65
+      });
+
+      const mesh = new THREE.Mesh(coreGeo, coreMat);
+      mesh.userData = { targetId: id };
+      group.add(mesh);
+
+      // Surfel Halo Ring around moving target representing its 2DGS boundary shell
+      const surfelHalo = new THREE.Mesh(
+        new THREE.RingGeometry(0.62, 0.72, 24),
+        new THREE.MeshBasicMaterial({ color: matInfo.color, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+      );
+      surfelHalo.rotation.x = Math.PI / 2;
+      group.add(surfelHalo);
+
+      targetsGroup.add(group);
+
+      const targetObj = {
+        id,
+        name: `Target #${id}`,
+        material: matKey,
+        trajectory,
+        speed,
+        altitude,
+        phase: (id - 1) * 1.8,
+        pos: new THREE.Vector3(0, altitude, 0),
+        vel: new THREE.Vector3(0, 0, 0),
+        dopplerHz: 0,
+        group,
+        mesh,
+        surfelHalo
+      };
+
+      movingTargets.push(targetObj);
+      renderTargetListUI();
+      return targetObj;
+    }
+
+    function removeMovingTarget(id) {
+      const idx = movingTargets.findIndex(t => t.id === id);
+      if (idx === -1) return;
+      const t = movingTargets[idx];
+      targetsGroup.remove(t.group);
+      t.mesh.geometry.dispose();
+      t.mesh.material.dispose();
+      movingTargets.splice(idx, 1);
+      renderTargetListUI();
+    }
+
+    function updateTargetMaterial(id, newMatKey) {
+      const t = movingTargets.find(item => item.id === id);
+      if (!t || !MATERIALS[newMatKey]) return;
+      t.material = newMatKey;
+      const info = MATERIALS[newMatKey];
+      t.mesh.material.color.setHex(info.color);
+      t.mesh.material.emissive.setHex(info.emissive);
+      t.mesh.material.metalness = newMatKey === 'pec' ? 0.9 : 0.25;
+      t.surfelHalo.material.color.setHex(info.color);
+      renderTargetListUI();
+    }
+
+    /**
+     * Renders the interactive card list in the "Targets & SAR" drawer tab
+     */
+    function renderTargetListUI() {
+      const containerEl = document.getElementById('target-list');
+      containerEl.innerHTML = '';
+
+      movingTargets.forEach(t => {
+        const matInfo = MATERIALS[t.material];
+        const card = document.createElement('div');
+        card.className = 'bg-slate-900/85 border border-slate-800 rounded-xl p-2.5 space-y-2';
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full" style="background:#${matInfo.color.toString(16).padStart(6, '0')}"></span>
+              <span class="font-semibold text-slate-100 text-xs">${t.name}</span>
+              <span class="text-[10px] font-mono-tech text-slate-400">ε'=${matInfo.epsReal}</span>
+            </div>
+            <button data-remove="${t.id}" class="text-[10px] text-rose-400 hover:text-rose-300 px-1.5 py-0.5 rounded bg-rose-500/10 border border-rose-500/30">Remove</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <select data-mat-select="${t.id}" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-200">
+              <option value="pec" ${t.material === 'pec' ? 'selected' : ''}>PEC / Aluminum</option>
+              <option value="concrete" ${t.material === 'concrete' ? 'selected' : ''}>Dry Concrete</option>
+              <option value="biomass" ${t.material === 'biomass' ? 'selected' : ''}>Wet Biomass</option>
+              <option value="composite" ${t.material === 'composite' ? 'selected' : ''}>Dielectric Comp.</option>
+            </select>
+            <select data-traj-select="${t.id}" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-cyan-300">
+              <option value="orbit" ${t.trajectory === 'orbit' ? 'selected' : ''}>Circular Orbit</option>
+              <option value="patrol" ${t.trajectory === 'patrol' ? 'selected' : ''}>Linear Patrol</option>
+              <option value="figure8" ${t.trajectory === 'figure8' ? 'selected' : ''}>Figure-8 Sweep</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[10px]">
+              <span class="text-slate-400">Velocity</span>
+              <span class="font-mono-tech text-cyan-300">${t.speed.toFixed(1)} m/s</span>
+            </div>
+            <input data-speed-slider="${t.id}" type="range" min="0" max="3.5" step="0.1" value="${t.speed}">
+          </div>
+        `;
+        containerEl.appendChild(card);
+      });
+
+      // Attach listeners
+      containerEl.querySelectorAll('[data-remove]').forEach(btn => {
+        btn.addEventListener('click', () => removeMovingTarget(Number(btn.dataset.remove)));
+      });
+      containerEl.querySelectorAll('[data-mat-select]').forEach(sel => {
+        sel.addEventListener('change', (e) => updateTargetMaterial(Number(sel.dataset.matSelect), e.target.value));
+      });
+      containerEl.querySelectorAll('[data-traj-select]').forEach(sel => {
+        sel.addEventListener('change', (e) => {
+          const t = movingTargets.find(item => item.id === Number(sel.dataset.trajSelect));
+          if (t) t.trajectory = e.target.value;
+        });
+      });
+      containerEl.querySelectorAll('[data-speed-slider]').forEach(rng => {
+        rng.addEventListener('input', (e) => {
+          const t = movingTargets.find(item => item.id === Number(rng.dataset.speedSlider));
+          if (t) {
+            t.speed = parseFloat(e.target.value);
+            renderTargetListUI();
+          }
+        });
+      });
+    }
+
+    function injectGaussianPeak(centerBin, peakDb, sigmaBins) {
+      const span = Math.ceil(sigmaBins * 3);
+      for (let offset = -span; offset <= span; offset++) {
+        const idx = centerBin + offset;
+        if (idx >= 0 && idx < RANGE_BINS) {
+          const weight = Math.exp(-(offset * offset) / (2 * sigmaBins * sigmaBins));
+          const val = peakDb - (1.0 - weight) * 28.0;
+          if (val > rangeProfile[idx]) {
+            rangeProfile[idx] = val;
+          }
+        }
+      }
+    }
+
+    function drawHudVisualizers() {
+      // 0. Draw 2D Focused SAR Imagery (Intensity / Pauli RGB / InSAR Phase / Coherence)
+      if (sarImageCanvas && sarImageCanvas.width > 0) {
+        const sw = sarImageCanvas.width;
+        const sh = sarImageCanvas.height;
+        const cellW = sw / SAR_IMG_W;
+        const cellH = sh / SAR_IMG_H;
+        const mode = state.sarImgMode;
+
+        for (let gy = 0; gy < SAR_IMG_H; gy++) {
+          for (let gx = 0; gx < SAR_IMG_W; gx++) {
+            const idx = gy * SAR_IMG_W + gx;
+            if (mode === 'intensity') {
+              const norm = Math.max(0, Math.min(1, (sarImgIntensity[idx] + 40) / 55));
+              const lum = Math.floor(norm * 255);
+              sarImageCtx.fillStyle = `rgb(${Math.floor(lum * 0.35)}, ${Math.floor(lum * 0.85)}, ${lum})`;
+            } else if (mode === 'pauli') {
+              const r = Math.floor(Math.max(0, Math.min(1, (sarImgPauliR[idx] + 38) / 48)) * 255);
+              const g = Math.floor(Math.max(0, Math.min(1, (sarImgPauliG[idx] + 38) / 48)) * 255);
+              const b = Math.floor(Math.max(0, Math.min(1, (sarImgPauliB[idx] + 38) / 48)) * 255);
+              sarImageCtx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+            } else if (mode === 'insar') {
+              const hue = (sarImgInsarPhase[idx] / (Math.PI * 2)) * 360;
+              sarImageCtx.fillStyle = `hsl(${hue.toFixed(0)}, 88%, 52%)`;
+            } else {
+              const coh = Math.max(0, Math.min(1, sarImgCoherence[idx]));
+              const g = Math.floor(coh * 240);
+              sarImageCtx.fillStyle = `rgb(${Math.floor((1 - coh) * 210)}, ${g}, 95)`;
+            }
+            sarImageCtx.fillRect(gx * cellW, gy * cellH, cellW + 0.7, cellH + 0.7);
+          }
+        }
+
+        // Overlay Survey Cross-Section Transect Line on 2D SAR Map
+        const transectNormY = (state.transectZ + ROOM.depth / 2) / ROOM.depth;
+        const ty = transectNormY * sh;
+        sarImageCtx.strokeStyle = 'rgba(16, 185, 129, 0.85)';
+        sarImageCtx.setLineDash([4, 3]);
+        sarImageCtx.lineWidth = 1.5;
+        sarImageCtx.beginPath();
+        sarImageCtx.moveTo(0, ty);
+        sarImageCtx.lineTo(sw, ty);
+        sarImageCtx.stroke();
+        sarImageCtx.setLineDash([]);
+      }
+
+      // 0.5 Draw Cross-Sectional Elevation & Backscatter Transect Chart
+      if (transectCanvas && transectCanvas.width > 0 && !document.getElementById('rtab-survey').classList.contains('hidden')) {
+        const tw = transectCanvas.width;
+        const th = transectCanvas.height;
+        transectCtx.clearRect(0, 0, tw, th);
+
+        // Grid lines
+        transectCtx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+        transectCtx.lineWidth = 1;
+        for (let g = 1; g < 4; g++) {
+          const gy = (th / 4) * g;
+          transectCtx.beginPath();
+          transectCtx.moveTo(0, gy);
+          transectCtx.lineTo(tw, gy);
+          transectCtx.stroke();
+        }
+
+        const samples = 48;
+        const band = FREQUENCY_BANDS[state.sarBand];
+
+        // Plot True Surface DEM Elevation (cyan) vs SAR Phase-Center Elevation (amber)
+        transectCtx.beginPath();
+        for (let s = 0; s < samples; s++) {
+          const wx = -ROOM.width / 2 + (s / (samples - 1)) * ROOM.width;
+          const xPx = (s / (samples - 1)) * tw;
+
+          // True surface elevation (floor + any moving target intersecting transect Z)
+          let trueElev = 0.05;
+          movingTargets.forEach(t => {
+            const d = Math.hypot(wx - t.pos.x, state.transectZ - t.pos.z);
+            if (d < 0.9) trueElev = Math.max(trueElev, t.pos.y + 0.45 * (1 - d / 0.9));
+          });
+          if (state.env === 'forested' && Math.abs(Math.sin(wx * 1.3)) > 0.7) {
+            trueElev = Math.max(trueElev, 0.35);
+          }
+
+          const yPx = th - (trueElev / ROOM.height) * (th - 12) - 6;
+          if (s === 0) transectCtx.moveTo(xPx, yPx);
+          else transectCtx.lineTo(xPx, yPx);
+        }
+        transectCtx.strokeStyle = '#38bdf8';
+        transectCtx.lineWidth = 2;
+        transectCtx.stroke();
+
+        // SAR Phase-Center Elevation (biased upward in Forest canopy / Smoke / Fog at high frequencies)
+        transectCtx.beginPath();
+        transectCtx.setLineDash([4, 3]);
+        for (let s = 0; s < samples; s++) {
+          const wx = -ROOM.width / 2 + (s / (samples - 1)) * ROOM.width;
+          const xPx = (s / (samples - 1)) * tw;
+          let sarElev = 0.08;
+          if (state.env === 'forested') {
+            sarElev += (1.0 - band.foliagePenetration) * 3.6 * (0.5 + 0.5 * Math.sin(wx * 1.4));
+          } else if (state.env === 'fog' || state.env === 'smoke') {
+            sarElev += (1.0 - band.foliagePenetration) * 1.25;
+          }
+          movingTargets.forEach(t => {
+            const d = Math.hypot(wx - t.pos.x, state.transectZ - t.pos.z);
+            if (d < 1.0) sarElev = Math.max(sarElev, t.pos.y + 0.55 * (1 - d / 1.0));
+          });
+          const yPx = th - (sarElev / ROOM.height) * (th - 12) - 6;
+          if (s === 0) transectCtx.moveTo(xPx, yPx);
+          else transectCtx.lineTo(xPx, yPx);
+        }
+        transectCtx.strokeStyle = '#fbbf24';
+        transectCtx.lineWidth = 2;
+        transectCtx.stroke();
+        transectCtx.setLineDash([]);
+      }
+
+      // 1. Draw A-Scope (Range vs Power dBsm)
+      const w = ascopeCanvas.width;
+      const h = ascopeCanvas.height;
+      if (w === 0 || h === 0) return;
+
+      ascopeCtx.clearRect(0, 0, w, h);
+
+      // Grid lines
+      ascopeCtx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+      ascopeCtx.lineWidth = 1;
+      for (let g = 1; g < 4; g++) {
+        const gy = (h / 4) * g;
+        ascopeCtx.beginPath();
+        ascopeCtx.moveTo(0, gy);
+        ascopeCtx.lineTo(w, gy);
+        ascopeCtx.stroke();
+      }
+
+      // Waveform Fill & Line
+      const minDb = -50;
+      const maxDb = 20;
+      ascopeCtx.beginPath();
+      for (let b = 0; b < RANGE_BINS; b++) {
+        const x = (b / (RANGE_BINS - 1)) * w;
+        const norm = Math.max(0, Math.min(1, (rangeProfile[b] - minDb) / (maxDb - minDb)));
+        const y = h - norm * (h - 10) - 4;
+        if (b === 0) ascopeCtx.moveTo(x, y);
+        else ascopeCtx.lineTo(x, y);
+      }
+      ascopeCtx.strokeStyle = '#38bdf8';
+      ascopeCtx.lineWidth = 2;
+      ascopeCtx.stroke();
+
+      // Gradient under curve
+      ascopeCtx.lineTo(w, h);
+      ascopeCtx.lineTo(0, h);
+      ascopeCtx.closePath();
+      const grad = ascopeCtx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.35)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+      ascopeCtx.fillStyle = grad;
+      ascopeCtx.fill();
+
+      // 2. Draw SAR Waterfall History
+      const ww = waterfallCanvas.width;
+      const wh = waterfallCanvas.height;
+      waterfallCtx.clearRect(0, 0, ww, wh);
+      const rowH = wh / MAX_WATERFALL_ROWS;
+      const colW = ww / RANGE_BINS;
+
+      for (let r = 0; r < waterfallHistory.length; r++) {
+        const row = waterfallHistory[r];
+        const y = r * rowH;
+        for (let b = 0; b < RANGE_BINS; b++) {
+          const norm = Math.max(0, Math.min(1, (row[b] - minDb) / (maxDb - minDb)));
+          if (norm < 0.08) continue;
+          const hue = 220 - norm * 210; // Blue -> Cyan -> Amber -> Red
+          const light = 20 + norm * 48;
+          waterfallCtx.fillStyle = `hsl(${hue}, 90%, ${light}%)`;
+          waterfallCtx.fillRect(b * colW, y, colW + 0.6, rowH + 0.6);
+        }
+      }
+    }
+
+    // --------------------------------------------------------------------------
+    // 8. RAYCAST VOXEL & OBJECT CLICK INSPECTOR
+    // --------------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    renderer.domElement.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+
+      // Check moving targets first
+      const targetMeshes = movingTargets.map(t => t.mesh);
+      const targetHits = raycaster.intersectObjects(targetMeshes, false);
+      if (targetHits.length > 0) {
+        const hitTarget = movingTargets.find(t => t.mesh === targetHits[0].object);
+        if (hitTarget) {
+          const matInfo = MATERIALS[hitTarget.material];
+          showToast(`Inspected ${hitTarget.name} [${matInfo.name}] · Doppler: ${hitTarget.dopplerHz.toFixed(1)} Hz`);
+          // Select voxel nearest to target
+          selectVoxelNearestTo(hitTarget.pos);
+          return;
+        }
+      }
+
+      // Check Voxel InstancedMesh
+      if (voxelMesh && state.voxelVisible) {
+        const hits = raycaster.intersectObject(voxelMesh, false);
+        if (hits.length > 0 && hits[0].instanceId !== undefined) {
+          state.selectedVoxelIndex = hits[0].instanceId;
+          updateProbeUI();
+          const v = voxelData[state.selectedVoxelIndex];
+          if (v) {
+            showToast(`Voxel [${v.ix}, ${v.iy}, ${v.iz}] selected · Dose: ${v.energy.toFixed(1)} W/m²`);
+          }
+        }
+      }
+    });
+
+    function selectVoxelNearestTo(pos) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < voxelData.length; i++) {
+        const v = voxelData[i];
+        const d = (v.x - pos.x) ** 2 + (v.y - pos.y) ** 2 + (v.z - pos.z) ** 2;
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      state.selectedVoxelIndex = bestIdx;
+      updateProbeUI();
+    }
+
+    function updateProbeUI() {
+      const v = voxelData[state.selectedVoxelIndex] || voxelData[0];
+      if (!v) return;
+      const easting = state.datumOriginE + v.x;
+      const northing = state.datumOriginN + v.z;
+      const slantR = state.sarPos.distanceTo(new THREE.Vector3(v.x, v.y, v.z));
+      const groundR = Math.hypot(v.x - state.sarPos.x, v.z - state.sarPos.z);
+
+      document.getElementById('probe-coord').textContent = `[${v.ix},${v.iy},${v.iz}]`;
+      const enEl = document.getElementById('probe-en');
+      const elevEl = document.getElementById('probe-elev');
+      const rngEl = document.getElementById('probe-ranges');
+      if (enEl) enEl.textContent = `${easting.toFixed(2)}, ${northing.toFixed(2)}`;
+      if (elevEl) elevEl.textContent = `+${fmtLen(v.y, 2)}`;
+      if (rngEl) rngEl.textContent = `${fmtLen(slantR, 2)} / ${fmtLen(groundR, 2)}`;
+
+      document.getElementById('probe-size').textContent = `${fmtLen(v.dx, 2)} × ${fmtLen(v.dy, 2)} × ${fmtLen(v.dz, 2)}`;
+      document.getElementById('probe-energy').textContent = `${v.energy.toFixed(2)} W/m²`;
+      document.getElementById('probe-temp').textContent = `${v.temp.toFixed(1)} K (${(v.temp - 273.15).toFixed(1)}°C)`;
+      document.getElementById('probe-press').textContent = `${v.pressure.toFixed(1)} hPa`;
+      document.getElementById('probe-eps').textContent = `${v.epsReal.toFixed(2)} - j${v.epsImag.toFixed(2)}`;
+    }
+
+    // --------------------------------------------------------------------------
+    // 9. MAIN PHYSICS & RENDER LOOP
+    // --------------------------------------------------------------------------
+    const clock = new THREE.Clock();
+    let frameCounter = 0;
+
+    function updatePhysics(dt) {
+      state.simTime += dt;
+
+      // 1. Update SAR Aperture Platform Sweep along Rail
+      state.sarPhase += dt * 0.75 * state.sarSpeed;
+      const sarX = Math.sin(state.sarPhase) * 4.8;
+      state.sarPos.set(sarX, 5.45, -5.55);
+      state.sarLookAt.set(sarX * 0.35, 1.35, 1.2);
+
+      sarPodGroup.position.copy(state.sarPos);
+      sarPodGroup.lookAt(state.sarLookAt);
+      sarBeamMesh.visible = state.showBeam;
+      pulseRing.visible = state.showBeam;
+
+      // Animate traveling RF wavefront ring down the SAR beam
+      const pulseProgress = (state.simTime * 1.4) % 1.0;
+      const distAlongBeam = 1.0 + pulseProgress * 10.5;
+      pulseRing.position.set(0, 0, distAlongBeam);
+      const ringScale = 0.4 + pulseProgress * 3.6;
+      pulseRing.scale.set(ringScale, ringScale, 1);
+      pulseRingMat.opacity = (1.0 - pulseProgress) * 0.55;
+
+      // 2. Update Moving Multi-Material Objects
+      movingTargets.forEach(t => {
+        t.phase += dt * t.speed * 0.65;
+        const prevPos = t.pos.clone();
+
+        if (t.trajectory === 'orbit') {
+          t.pos.set(
+            Math.cos(t.phase) * 3.4,
+            t.altitude + Math.sin(t.phase * 2.0) * 0.25,
+            Math.sin(t.phase) * 3.4
+          );
+        } else if (t.trajectory === 'patrol') {
+          t.pos.set(
+            Math.sin(t.phase) * 4.4,
+            t.altitude,
+            Math.cos(t.phase * 0.5) * 2.6
+          );
+        } else {
+          // Figure-8 sweep
+          t.pos.set(
+            Math.sin(t.phase) * 4.2,
+            t.altitude + Math.cos(t.phase) * 0.35,
+            Math.sin(t.phase * 2.0) * 2.8
+          );
+        }
+
+        if (dt > 0.0001) {
+          t.vel.subVectors(t.pos, prevPos).divideScalar(dt);
+        }
+        t.group.position.copy(t.pos);
+        t.mesh.rotation.y += dt * 0.9;
+        t.surfelHalo.rotation.z -= dt * 1.4;
+      });
+
+      // 3. Animate 3D Volumetric Gaussians (turbulent smoke/fog drift & canopy sway)
+      if (splat3DMesh && state.show3DGS) {
+        splat3DMesh.visible = true;
+        splat3DMesh.material.opacity = state.splat3DOpacity * 0.34;
+        for (let i = 0; i < splat3DRecords.length; i++) {
+          const rec = splat3DRecords[i];
+          const driftX = Math.sin(state.simTime * 0.9 + rec.phase) * rec.driftAmp;
+          const driftY = Math.cos(state.simTime * 0.7 + rec.phase) * (rec.driftAmp * 0.5);
+          const driftZ = Math.cos(state.simTime * 0.8 + rec.phase) * rec.driftAmp;
+
+          dummyObj.position.set(
+            rec.basePos.x + driftX,
+            Math.min(ROOM.height - 0.3, Math.max(0.2, rec.basePos.y + driftY)),
+            rec.basePos.z + driftZ
+          );
+          dummyObj.rotation.set(0, state.simTime * 0.1 + rec.phase, 0);
+          dummyObj.scale.copy(rec.scale).multiplyScalar(state.splat3DScale);
+          dummyObj.updateMatrix();
+          splat3DMesh.setMatrixAt(i, dummyObj.matrix);
+        }
+        splat3DMesh.instanceMatrix.needsUpdate = true;
+      } else if (splat3DMesh) {
+        splat3DMesh.visible = false;
+      }
+
+      if (splat2DMesh) {
+        splat2DMesh.visible = state.show2DGS;
+      }
+
+      // 4. Update Volumetric Voxel Physics (RF Energy Deposition, Moving Object Wakes & Shadows)
+      const beamDir = new THREE.Vector3().subVectors(state.sarLookAt, state.sarPos).normalize();
+      const band = FREQUENCY_BANDS[state.sarBand];
+      let sumEnergy = 0;
+
+      if (voxelMesh) {
+        voxelMesh.visible = state.voxelVisible;
+        voxelMesh.material.opacity = state.voxelOpacity;
+      }
+
+      const mode = state.voxelMode;
+      const sliceLimitX = -ROOM.width / 2 + state.slicePos * ROOM.width;
+      const sliceLimitY = state.slicePos * ROOM.height;
+      const sliceLimitZ = -ROOM.depth / 2 + state.slicePos * ROOM.depth;
+
+      for (let i = 0; i < voxelData.length; i++) {
+        const v = voxelData[i];
+
+        // Passive thermal relaxation toward ambient
+        v.temp += (state.ambientTemp - v.temp) * dt * 0.12;
+        v.energy = Math.max(0, v.energy - dt * 1.6); // gradual thermal dissipation
+
+        // Check beam illumination for RF Energy Deposition (W/m²)
+        const vx = v.x - state.sarPos.x;
+        const vy = v.y - state.sarPos.y;
+        const vz = v.z - state.sarPos.z;
+        const dist = Math.hypot(vx, vy, vz);
+        if (dist > 0.2) {
+          const dot = (vx * beamDir.x + vy * beamDir.y + vz * beamDir.z) / dist;
+          if (dot > 0.91) {
+            // Inside main radar beam cone
+            const beamWeight = (dot - 0.91) / 0.09;
+            const mediaFactor = 0.35 + v.epsImag * 0.85 * band.mediaLossFactor;
+            v.energy = Math.min(100.0, v.energy + dt * 38.0 * beamWeight * mediaFactor);
+            v.temp += dt * 0.45 * beamWeight * mediaFactor;
+          }
+        }
+
+        // Coupling with Moving Multi-Material Objects (Wakes & Permittivity Override)
+        let targetCoupled = false;
+        for (let m = 0; m < movingTargets.length; m++) {
+          const t = movingTargets[m];
+          const matInfo = MATERIALS[t.material];
+          const d2 = (v.x - t.pos.x) ** 2 + (v.y - t.pos.y) ** 2 + (v.z - t.pos.z) ** 2;
+          if (d2 < 1.35) {
+            const prox = 1.0 - d2 / 1.35;
+            v.temp += dt * matInfo.thermalEmit * prox * 1.4;
+            v.pressure = state.ambientPress + prox * 14.5 * (t.speed + 0.3);
+            v.energy = Math.min(100.0, v.energy + dt * 45.0 * matInfo.absorption * prox);
+            if (d2 < 0.55) {
+              v.epsReal = Math.min(50, matInfo.epsReal);
+              v.epsImag = Math.min(20, matInfo.epsImag);
+              targetCoupled = true;
+            }
+          }
+        }
+        if (!targetCoupled) {
+          // Relax permittivity & pressure gently
+          v.pressure += (state.ambientPress - v.pressure) * dt * 0.4;
+        }
+
+        sumEnergy += v.energy;
+
+        // Visual Culling & Colormap Update
+        if (voxelMesh && state.voxelVisible) {
+          let normVal = 0;
+          if (mode === 'energy') {
+            normVal = v.energy / 85.0;
+          } else if (mode === 'temperature') {
+            normVal = (v.temp - (state.ambientTemp - 10)) / 42.0;
+          } else if (mode === 'pressure') {
+            normVal = (v.pressure - (state.ambientPress - 12)) / 28.0;
+          } else {
+            normVal = (v.epsReal - 1.0) / 16.0;
+          }
+
+          let culled = normVal < state.voxelThreshold;
+          if (!culled && state.sliceAxis !== 'none') {
+            if (state.sliceAxis === 'x' && v.x > sliceLimitX) culled = true;
+            if (state.sliceAxis === 'y' && v.y > sliceLimitY) culled = true;
+            if (state.sliceAxis === 'z' && v.z > sliceLimitZ) culled = true;
+          }
+
+          dummyObj.position.set(v.x, v.y, v.z);
+          if (culled) {
+            dummyObj.scale.set(0.0001, 0.0001, 0.0001);
+          } else {
+            const pulseScale = i === state.selectedVoxelIndex ? 1.08 : 1.0;
+            dummyObj.scale.set(pulseScale, pulseScale, pulseScale);
+            mapScalarToColor(normVal, mode, tempColor);
+            if (i === state.selectedVoxelIndex) {
+              tempColor.setHex(0xffffff);
+            }
+            voxelMesh.setColorAt(i, tempColor);
+          }
+          dummyObj.updateMatrix();
+          voxelMesh.setMatrixAt(i, dummyObj.matrix);
+        }
+      }
+
+      if (voxelMesh && state.voxelVisible) {
+        voxelMesh.instanceMatrix.needsUpdate = true;
+        if (voxelMesh.instanceColor) voxelMesh.instanceColor.needsUpdate = true;
+      }
+
+      const meanEnergy = voxelData.length > 0 ? sumEnergy / voxelData.length : 0;
+      document.getElementById('stat-mean-energy').textContent = `${meanEnergy.toFixed(1)} W/m²`;
+
+      if (frameCounter % 4 === 0) {
+        updateProbeUI();
+        computeSarSignalFrame();
+        drawHudVisualizers();
+      }
+      frameCounter++;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const rawDt = Math.min(clock.getDelta(), 0.05);
+      const dt = state.paused ? 0 : rawDt;
+
+      updatePhysics(dt);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // --------------------------------------------------------------------------
+    // 10. UI EVENT BINDINGS & PRESET SWITCHING
+    // --------------------------------------------------------------------------
+    function showToast(msg) {
+      const toast = document.getElementById('toast-banner');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+      }, 2800);
+    }
+
+    function setEnvironmentPreset(envKey) {
+      if (!ENV_PRESETS[envKey]) return;
+      state.env = envKey;
+      const p = ENV_PRESETS[envKey];
+
+      state.ambientTemp = p.ambientTemp;
+      state.ambientPress = p.ambientPress;
+      state.splatEps = p.splatEps;
+      state.splatLoss = p.splatLoss;
+      state.splatRoughness = p.roughness;
+
+      // Sync UI sliders
+      document.getElementById('slider-ambient-temp').value = p.ambientTemp;
+      document.getElementById('val-ambient-temp').textContent = `${p.ambientTemp} K (${p.ambientTemp - 273}°C)`;
+      document.getElementById('slider-ambient-press').value = p.ambientPress;
+      document.getElementById('val-ambient-press').textContent = `${p.ambientPress} hPa`;
+
+      document.getElementById('slider-splat-eps').value = p.splatEps;
+      document.getElementById('val-splat-eps').textContent = p.splatEps.toFixed(2);
+      document.getElementById('slider-splat-loss').value = p.splatLoss;
+      document.getElementById('val-splat-loss').textContent = p.splatLoss.toFixed(2);
+      document.getElementById('slider-splat-rough').value = p.roughness;
+      document.getElementById('val-splat-rough').textContent = `${p.roughness.toFixed(1)} mm`;
+
+      // Update environment button active pills
+      document.querySelectorAll('.env-btn').forEach(btn => {
+        const isSelected = btn.dataset.env === envKey;
+        btn.className = isSelected
+          ? 'env-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-cyan-500/20 text-cyan-300 border border-cyan-400/50'
+          : 'env-btn px-2.5 py-1.5 rounded-lg text-xs font-medium transition text-slate-300 hover:bg-slate-800 border border-transparent';
+      });
+
+      // Update scene atmosphere
+      scene.background.setHex(p.skyBg);
+      scene.fog.color.setHex(p.fogColor);
+      scene.fog.density = p.fogDensity;
+
+      applyEnvironmentToVoxels();
+      rebuildGaussianSplats();
+      showToast(`Loaded ${p.label} Environment · ε'=${p.splatEps}, Loss=${p.splatLoss}`);
+    }
+
+    // Environment Buttons
+    document.querySelectorAll('.env-btn').forEach(btn => {
+      btn.addEventListener('click', () => setEnvironmentPreset(btn.dataset.env));
+    });
+
+    // Left Drawer Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const active = b.dataset.tab === targetTab;
+          b.className = active
+            ? 'tab-btn py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'tab-btn py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200';
+        });
+        ['voxels', 'splats', 'targets'].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== targetTab);
+        });
+      });
+    });
+
+    // Right Drawer Tabs (SAR Imagery | Survey & GCPs | Voxel Probe)
+    document.querySelectorAll('.rtab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetTab = btn.dataset.rtab;
+        document.querySelectorAll('.rtab-btn').forEach(b => {
+          const active = b.dataset.rtab === targetTab;
+          b.className = active
+            ? 'rtab-btn py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+            : 'rtab-btn py-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200';
+        });
+        ['sar-img', 'survey', 'probe'].forEach(t => {
+          document.getElementById(`rtab-${t}`).classList.toggle('hidden', t !== targetTab);
+        });
+        resizeHudCanvases();
+        drawHudVisualizers();
+      });
+    });
+
+    // Metric (m) vs US Survey Feet (ftUS) Unit Toggle
+    document.getElementById('toggle-units-btn').addEventListener('click', (e) => {
+      state.units = state.units === 'm' ? 'ftUS' : 'm';
+      e.target.textContent = state.units === 'm' ? 'Units: METERS (m)' : 'Units: US SURVEY FT';
+      document.getElementById('val-transect-pos').textContent = `Z = ${fmtLen(state.transectZ, 2)}`;
+      updateProbeUI();
+      showToast(`Survey Coordinate Units switched to ${state.units === 'm' ? 'Metric (Meters)' : 'US Survey Feet (ftUS)'}`);
+    });
+
+    // Survey Controls & SAR Imagery Mode Listeners
+    document.getElementById('slider-sar-nesz').addEventListener('input', (e) => {
+      state.neszDb = parseFloat(e.target.value);
+      document.getElementById('val-sar-nesz').textContent = `${state.neszDb.toFixed(0)} dB`;
+    });
+
+    document.getElementById('chk-gcp-markers').addEventListener('change', (e) => {
+      state.showGcpMarkers = e.target.checked;
+      surveyGroup.visible = state.showGcpMarkers;
+    });
+
+    document.getElementById('sar-img-mode').addEventListener('change', (e) => {
+      state.sarImgMode = e.target.value;
+      const legendEl = document.getElementById('sar-img-legend');
+      const capEl = document.getElementById('sar-img-caption');
+      if (state.sarImgMode === 'pauli') {
+        capEl.textContent = 'Pauli RGB Decomposition';
+        legendEl.innerHTML = '<span class="text-rose-400">R: Double-Bounce</span><span class="text-emerald-400">G: Volume</span><span class="text-cyan-400">B: Single-Bounce</span>';
+      } else if (state.sarImgMode === 'insar') {
+        capEl.textContent = 'Wrapped Phase [-π, +π]';
+        legendEl.innerHTML = '<span class="text-rose-400">-π rad</span><span class="text-emerald-400">0 rad (Zero Disp)</span><span class="text-cyan-400">+π rad</span>';
+      } else if (state.sarImgMode === 'coherence') {
+        capEl.textContent = 'Complex Coherence |γ|';
+        legendEl.innerHTML = '<span class="text-rose-400">0.0 Decorrelated</span><span>0.5 Moderate</span><span class="text-emerald-400">1.0 Phase Stable</span>';
+      } else {
+        capEl.textContent = 'Slant-to-Ground Projected';
+        legendEl.innerHTML = '<span>Shadow: &lt;-35 dB</span><span>Clutter: -20 dB</span><span class="text-amber-300">PEC/Corner: +14 dB</span>';
+      }
+    });
+
+    document.getElementById('slider-transect-z').addEventListener('input', (e) => {
+      state.transectZ = parseFloat(e.target.value);
+      document.getElementById('val-transect-pos').textContent = `Z = ${fmtLen(state.transectZ, 2)}`;
+      transectLine.position.z = state.transectZ;
+    });
+
+    // Engineering & GIS Data Export Dropdown & File Generators
+    const exportMenuBtn = document.getElementById('btn-export-menu');
+    const exportDropdown = document.getElementById('export-dropdown');
+    exportMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exportDropdown.classList.toggle('hidden');
+    });
+    window.addEventListener('click', () => exportDropdown.classList.add('hidden'));
+
+    function downloadTextFile(filename, content, mime = 'text/plain') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // 1. Geo-Referenced Voxel CSV Export
+    document.getElementById('exp-csv-voxels').addEventListener('click', () => {
+      const header = 'Easting_m,Northing_m,Elevation_m,Grid_I,Grid_J,Grid_K,Energy_Wm2,Temp_K,Pressure_hPa,Eps_Real,Eps_Imag,SlantRange_m\n';
+      const rows = voxelData.map(v => {
+        const e = (state.datumOriginE + v.x).toFixed(3);
+        const n = (state.datumOriginN + v.z).toFixed(3);
+        const sr = state.sarPos.distanceTo(new THREE.Vector3(v.x, v.y, v.z)).toFixed(3);
+        return `${e},${n},${v.y.toFixed(3)},${v.ix},${v.iy},${v.iz},${v.energy.toFixed(3)},${v.temp.toFixed(2)},${v.pressure.toFixed(2)},${v.epsReal.toFixed(3)},${v.epsImag.toFixed(3)},${sr}`;
+      }).join('\n');
+      downloadTextFile(`sar-voxels-${state.env}-${state.sarBand}band.csv`, header + rows, 'text/csv');
+      showToast(`Exported ${voxelData.length} geo-referenced voxels to CSV`);
+    });
+
+    // 2. LAS-Compatible ASCII Point Cloud Export (2DGS + 3DGS Splats)
+    document.getElementById('exp-las-splats').addEventListener('click', () => {
+      const lines = ['# LAS-ASCII Compatible Point Cloud (X_Easting Y_Northing Z_Elev Intensity Classification_2D1_3D2)'];
+      splat2DRecords.forEach(s => {
+        lines.push(`${(state.datumOriginE + s.pos.x).toFixed(4)} ${(state.datumOriginN + s.pos.z).toFixed(4)} ${s.pos.y.toFixed(4)} 65535 1`);
+      });
+      splat3DRecords.forEach(s => {
+        lines.push(`${(state.datumOriginE + s.basePos.x).toFixed(4)} ${(state.datumOriginN + s.basePos.z).toFixed(4)} ${s.basePos.y.toFixed(4)} 32768 2`);
+      });
+      downloadTextFile(`sar-splats-${state.env}.las.txt`, lines.join('\n'), 'text/plain');
+      showToast(`Exported ${splat2DRecords.length + splat3DRecords.length} 2D/3DGS splats to LAS-ASCII`);
+    });
+
+    // 3. SAR & GCP Error Audit JSON Report
+    document.getElementById('exp-audit-json').addEventListener('click', () => {
+      const report = {
+        timestamp: new Date().toISOString(),
+        datum: 'LOCAL-EN-01',
+        units: state.units,
+        environment: state.env,
+        sarConfiguration: {
+          band: state.sarBand,
+          frequencyGHz: FREQUENCY_BANDS[state.sarBand].freqGHz,
+          polarization: state.sarPol,
+          neszDb: state.neszDb
+        },
+        atmosphere: {
+          ambientTempK: state.ambientTemp,
+          pressureHpa: state.ambientPress,
+          splatEpsReal: state.splatEps,
+          splatEpsImag: state.splatLoss
+        },
+        gcpSurveyAudit: gcpBenchmarks.map(g => ({
+          id: g.id,
+          trueEN: [state.datumOriginE + g.x, state.datumOriginN + g.z, g.y],
+          measuredEN: [state.datumOriginE + g.measX, state.datumOriginN + g.measZ, g.measY],
+          error3D_m: Number(g.errM.toFixed(4)),
+          snr_dB: Number(g.snrDb.toFixed(2))
+        })),
+        movingTargets: movingTargets.map(t => ({
+          id: t.id,
+          material: t.material,
+          positionEN: [state.datumOriginE + t.pos.x, state.datumOriginN + t.pos.z, t.pos.y],
+          dopplerHz: Number(t.dopplerHz.toFixed(2))
+        }))
+      };
+      downloadTextFile(`sar-gcp-audit-${state.env}-${state.sarBand}band.json`, JSON.stringify(report, null, 2), 'application/json');
+      showToast('Exported SAR & GCP Survey Error Audit JSON');
+    });
+
+    // Drawer Toggle Buttons
+    const leftDrawer = document.getElementById('left-drawer');
+    const rightDrawer = document.getElementById('right-drawer');
+    document.getElementById('toggle-left-btn').addEventListener('click', () => {
+      leftDrawer.classList.toggle('-translate-x-[115%]');
+    });
+    document.getElementById('toggle-right-btn').addEventListener('click', () => {
+      rightDrawer.classList.toggle('translate-x-[115%]');
+    });
+
+    // Top Bar Actions
+    document.getElementById('btn-pause').addEventListener('click', (e) => {
+      state.paused = !state.paused;
+      e.target.textContent = state.paused ? 'Resume Sim' : 'Pause Sim';
+      showToast(state.paused ? 'Simulation Paused' : 'Simulation Resumed');
+    });
+
+    document.getElementById('btn-reset-energy').addEventListener('click', () => {
+      voxelData.forEach(v => {
+        v.energy = 0;
+        v.lastDetectedTime = -Infinity;
+      });
+      applyEnvironmentToVoxels();
+      showToast('Accumulated RF Energy Deposition cleared');
+    });
+      for (let i = 0; i < voxelData.length; i++) {
+        const v = voxelData[i];
+
+        // Passive thermal relaxation toward ambient
+        v.temp += (state.ambientTemp - v.temp) * dt * 0.12;
+
+        // Check beam illumination for RF Energy Deposition (W/m²)
+        const vx = v.x - state.sarPos.x;
+        const vy = v.y - state.sarPos.y;
+        const vz = v.z - state.sarPos.z;
+        const dist = Math.hypot(vx, vy, vz);
+        let illuminated = false;
+        if (dist > 0.2) {
+          const dot = (vx * beamDir.x + vy * beamDir.y + vz * beamDir.z) / dist;
+          if (dot > 0.91) {
+            // Inside main radar beam cone
+            illuminated = true;
+            v.lastDetectedTime = state.simTime;
+            const beamWeight = (dot - 0.91) / 0.09;
+            const mediaFactor = 0.35 + v.epsImag * 0.85 * band.mediaLossFactor;
+            v.energy = Math.min(100.0, v.energy + dt * 38.0 * beamWeight * mediaFactor);
+            v.temp += dt * 0.45 * beamWeight * mediaFactor;
+          }
+        }
+
+        // Coupling with Moving Multi-Material Objects (Wakes & Permittivity Override)
+        let targetCoupled = false;
+        for (let m = 0; m < movingTargets.length; m++) {
+          const t = movingTargets[m];
+          const matInfo = MATERIALS[t.material];
+          const d2 = (v.x - t.pos.x) ** 2 + (v.y - t.pos.y) ** 2 + (v.z - t.pos.z) ** 2;
+          if (d2 < 1.35) {
+            const prox = 1.0 - d2 / 1.35;
+            v.temp += dt * matInfo.thermalEmit * prox * 1.4;
+            v.pressure = state.ambientPress + prox * 14.5 * (t.speed + 0.3);
+            v.energy = Math.min(100.0, v.energy + dt * 45.0 * matInfo.absorption * prox);
+            if (v.energy > 0.05) {
+              v.lastDetectedTime = state.simTime;
+            }
+            if (d2 < 0.55) {
+              v.epsReal = Math.min(50, matInfo.epsReal);
+              v.epsImag = Math.min(20, matInfo.epsImag);
+              targetCoupled = true;
+            }
+          }
+        }
+
+        // Hold detected energy for 4.0s for analysis before fading
+        const elapsedSinceDetection = state.simTime - v.lastDetectedTime;
+        if (!illuminated && !targetCoupled && v.energy > 0) {
+          if (elapsedSinceDetection > state.energyHoldSeconds) {
+            const fadeElapsed = elapsedSinceDetection - state.energyHoldSeconds;
+            const fadeFactor = Math.exp(-fadeElapsed * 1.6);
+            v.energy = Math.max(0, v.energy - dt * 28.0 * (1.0 - fadeFactor * 0.4));
+          }
+        }
+
+        if (!targetCoupled) {
+          // Relax permittivity & pressure gently
+          v.pressure += (state.ambientPress - v.pressure) * dt * 0.4;
+        }
+
+        sumEnergy += v.energy;
+
+        // Visual Culling & Colormap Update
+        if (voxelMesh && state.voxelVisible) {
+          let normVal = 0;
+          if (mode === 'energy') {
+            normVal = v.energy / 85.0;
+          } else if (mode === 'temperature') {
+            normVal = (v.temp - (state.ambientTemp - 10)) / 42.0;
+          } else if (mode === 'pressure') {
+            normVal = (v.pressure - (state.ambientPress - 12)) / 28.0;
+          } else {
+            normVal = (v.epsReal - 1.0) / 16.0;
+          }
+
+          let culled = normVal < state.voxelThreshold;
+          if (!culled && state.sliceAxis !== 'none') {
+            if (state.sliceAxis === 'x' && v.x > sliceLimitX) culled = true;
+            if (state.sliceAxis === 'y' && v.y > sliceLimitY) culled = true;
+            if (state.sliceAxis === 'z' && v.z > sliceLimitZ) culled = true;
+          }
+
+          dummyObj.position.set(v.x, v.y, v.z);
+          if (culled) {
+            dummyObj.scale.set(0.0001, 0.0001, 0.0001);
+          } else {
+            const pulseScale = i === state.selectedVoxelIndex ? 1.08 : 1.0;
+            if (mode === 'energy' && v.energy > 0 && elapsedSinceDetection > state.energyHoldSeconds) {
+              const fadeScale = Math.max(0.05, 1.0 - (elapsedSinceDetection - state.energyHoldSeconds) * 0.45);
+              dummyObj.scale.set(pulseScale * fadeScale, pulseScale * fadeScale, pulseScale * fadeScale);
+            } else {
+              dummyObj.scale.set(pulseScale, pulseScale, pulseScale);
+            }
+            mapScalarToColor(normVal, mode, tempColor);
+            if (i === state.selectedVoxelIndex) {
+              tempColor.setHex(0xffffff);
+            }
+            voxelMesh.setColorAt(i, tempColor);
+          }
+          dummyObj.updateMatrix();
+          voxelMesh.setMatrixAt(i, dummyObj.matrix);
+        }
+      }
+
+    document.getElementById('slider-voxel-res').addEventListener('input', (e) => {
+      state.voxelResX = parseInt(e.target.value, 10);
+      buildVoxelGrid();
+    });
+
+    document.getElementById('slider-voxel-opacity').addEventListener('input', (e) => {
+      state.voxelOpacity = parseFloat(e.target.value);
+      document.getElementById('val-voxel-opacity').textContent = state.voxelOpacity.toFixed(2);
+    });
+
+    document.getElementById('slider-voxel-thresh').addEventListener('input', (e) => {
+      const pct = parseInt(e.target.value, 10);
+      state.voxelThreshold = pct / 100;
+      document.getElementById('val-voxel-thresh').textContent = `${pct}%`;
+    });
+
+    document.getElementById('slider-energy-hold').addEventListener('input', (e) => {
+      state.energyHoldSeconds = parseFloat(e.target.value);
+      document.getElementById('val-energy-hold').textContent = `${state.energyHoldSeconds.toFixed(1)} s`;
+    });
+
+    document.getElementById('slice-axis').addEventListener('change', (e) => {
+      state.sliceAxis = e.target.value;
+    });
+
+    document.getElementById('slider-slice-pos').addEventListener('input', (e) => {
+      const pct = parseInt(e.target.value, 10);
+      state.slicePos = pct / 100;
+      document.getElementById('val-slice-pos').textContent = `${pct}%`;
+    });
+
+    document.getElementById('slider-ambient-temp').addEventListener('input', (e) => {
+      state.ambientTemp = parseInt(e.target.value, 10);
+      document.getElementById('val-ambient-temp').textContent = `${state.ambientTemp} K (${state.ambientTemp - 273}°C)`;
+      applyEnvironmentToVoxels();
+    });
+
+    document.getElementById('slider-ambient-press').addEventListener('input', (e) => {
+      state.ambientPress = parseInt(e.target.value, 10);
+      document.getElementById('val-ambient-press').textContent = `${state.ambientPress} hPa`;
+      applyEnvironmentToVoxels();
+    });
+
+    // Splat Controls
+    document.getElementById('chk-3dgs').addEventListener('change', (e) => { state.show3DGS = e.target.checked; });
+    document.getElementById('chk-2dgs').addEventListener('change', (e) => { state.show2DGS = e.target.checked; });
+
+    document.getElementById('slider-3dgs-opacity').addEventListener('input', (e) => {
+      state.splat3DOpacity = parseFloat(e.target.value);
+      document.getElementById('val-3dgs-opacity').textContent = state.splat3DOpacity.toFixed(2);
+    });
+
+    document.getElementById('slider-3dgs-scale').addEventListener('input', (e) => {
+      state.splat3DScale = parseFloat(e.target.value);
+      document.getElementById('val-3dgs-scale').textContent = `${state.splat3DScale.toFixed(2)}×`;
+    });
+
+    document.getElementById('slider-2dgs-scale').addEventListener('input', (e) => {
+      state.splat2DScale = parseFloat(e.target.value);
+      document.getElementById('val-2dgs-scale').textContent = `${state.splat2DScale.toFixed(2)}×`;
+      rebuildGaussianSplats();
+    });
+
+    document.getElementById('slider-2dgs-spec').addEventListener('input', (e) => {
+      state.splat2DSpecular = parseFloat(e.target.value);
+      document.getElementById('val-2dgs-spec').textContent = state.splat2DSpecular.toFixed(2);
+    });
+
+    document.getElementById('slider-splat-eps').addEventListener('input', (e) => {
+      state.splatEps = parseFloat(e.target.value);
+      document.getElementById('val-splat-eps').textContent = state.splatEps.toFixed(2);
+    });
+
+    document.getElementById('slider-splat-loss').addEventListener('input', (e) => {
+      state.splatLoss = parseFloat(e.target.value);
+      document.getElementById('val-splat-loss').textContent = state.splatLoss.toFixed(2);
+    });
+
+    document.getElementById('slider-splat-rough').addEventListener('input', (e) => {
+      state.splatRoughness = parseFloat(e.target.value);
+      document.getElementById('val-splat-rough').textContent = `${state.splatRoughness.toFixed(1)} mm`;
+    });
+
+    // SAR & Target Controls
+    document.getElementById('chk-beam').addEventListener('change', (e) => { state.showBeam = e.target.checked; });
+
+    document.getElementById('sar-band').addEventListener('change', (e) => {
+      state.sarBand = e.target.value;
+      document.getElementById('hud-freq-badge').textContent = `${state.sarBand}-BAND · ${state.sarPol}`;
+      showToast(`Switched SAR Carrier to ${FREQUENCY_BANDS[state.sarBand].name} (${FREQUENCY_BANDS[state.sarBand].freqGHz} GHz)`);
+    });
+
+    document.getElementById('sar-pol').addEventListener('change', (e) => {
+      state.sarPol = e.target.value;
+      document.getElementById('hud-freq-badge').textContent = `${state.sarBand}-BAND · ${state.sarPol}`;
+    });
+
+    document.getElementById('slider-sar-speed').addEventListener('input', (e) => {
+      state.sarSpeed = parseFloat(e.target.value);
+      document.getElementById('val-sar-speed').textContent = `${state.sarSpeed.toFixed(1)}×`;
+    });
+
+    document.getElementById('btn-add-target').addEventListener('click', () => {
+      if (movingTargets.length >= 6) {
+        showToast('Maximum 6 concurrent moving targets reached');
+        return;
+      }
+      const matKeys = ['pec', 'concrete', 'biomass', 'composite'];
+      const pick = matKeys[movingTargets.length % matKeys.length];
+      addMovingTarget({ material: pick });
+      showToast(`Added ${MATERIALS[pick].name} moving object`);
+    });
+
+    // Responsive Window Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      resizeHudCanvases();
+    });
+
+    // --------------------------------------------------------------------------
+    // 11. BOOTSTRAP SIMULATION ON LOAD
+    // --------------------------------------------------------------------------
+    window.onload = function () {
+      resizeHudCanvases();
+      buildVoxelGrid();
+      rebuildGaussianSplats();
+
+      // Seed initial multi-material moving objects
+      addMovingTarget({ material: 'pec', trajectory: 'orbit', speed: 1.1, altitude: 1.5 });
+      addMovingTarget({ material: 'biomass', trajectory: 'patrol', speed: 0.9, altitude: 0.9 });
+      addMovingTarget({ material: 'concrete', trajectory: 'figure8', speed: 0.7, altitude: 2.3 });
+
+      // Collapse side drawers on narrow mobile screens by default so canvas is clear
+      if (window.innerWidth < 768) {
+        leftDrawer.classList.add('-translate-x-[115%]');
+        rightDrawer.classList.add('translate-x-[115%]');
+      }
+
+      animate();
+    };
+  </script>
+</body>
+</html>

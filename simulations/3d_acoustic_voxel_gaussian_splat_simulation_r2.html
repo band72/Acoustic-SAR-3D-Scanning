@@ -488,9 +488,22 @@
     }
 
     // =========================================================================
-    // 6. ROVER, COLLISION PHYSICS, NLOS BOUNCE RAYS & QEF BREAKLINES
+    // 6. ROVER, A* COSTMAP PLANNER, DWA AVOIDANCE & COLLISION PHYSICS
     // =========================================================================
-    const rover = { pos: new THREE.Vector3(-12, 0.35, 0.5), yaw: 0, speed: 1.5, waypointIdx: 0, radius: 0.58 };
+    const rover = {
+      pos: new THREE.Vector3(-12, 0.35, 0.5),
+      yaw: 0,
+      v: 0,
+      omega: 0,
+      speed: 1.5,
+      maxSpeed: 1.65,
+      maxOmega: 2.6,
+      waypointIdx: 0,
+      radius: 0.58,
+      path: [],
+      pathIdx: 0,
+      customGoal: null,
+    };
     const WAYPOINTS = [
       new THREE.Vector3(-12, 0.35,  0.5),
       new THREE.Vector3( -3, 0.35,  0.5),
@@ -501,6 +514,205 @@
       new THREE.Vector3(  4, 0.35,  0.5),
       new THREE.Vector3( -6, 0.35, -1.5),
     ];
+
+    // 2D Inflated Costmap (0.5 m resolution, 64 x 40) for A* Global Path Planning
+    const GRID_RES = 0.5;
+    const G_COLS = Math.floor(WORLD.width / GRID_RES);
+    const G_ROWS = Math.floor(WORLD.depth / GRID_RES);
+    const costmap = new Float32Array(G_COLS * G_ROWS);
+
+    function pointToSegDist(px, pz, seg) {
+      const vx = seg.x2 - seg.x1, vz = seg.z2 - seg.z1;
+      const lenSq = vx * vx + vz * vz;
+      let t = lenSq > 1e-6 ? ((px - seg.x1) * vx + (pz - seg.z1) * vz) / lenSq : 0;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (seg.x1 + t * vx), pz - (seg.z1 + t * vz));
+    }
+
+    function buildCostmap() {
+      const hardClearance = rover.radius + 0.22; // 0.80 m hard wall/glass inflation
+      const softClearance = 1.45;                // 1.45 m soft centerline preference
+      for (let gz = 0; gz < G_ROWS; gz++) {
+        const wz = -WORLD.depth / 2 + (gz + 0.5) * GRID_RES;
+        for (let gx = 0; gx < G_COLS; gx++) {
+          const wx = -WORLD.width / 2 + (gx + 0.5) * GRID_RES;
+          let minD = Infinity;
+          for (const seg of WALL_SEGMENTS) {
+            const d = pointToSegDist(wx, wz, seg);
+            if (d < minD) minD = d;
+          }
+          if (minD < hardClearance) {
+            costmap[gz * G_COLS + gx] = Infinity;
+          } else if (minD < softClearance) {
+            costmap[gz * G_COLS + gx] = 1.0 + 3.5 * (1.0 - (minD - hardClearance) / (softClearance - hardClearance));
+          } else {
+            costmap[gz * G_COLS + gx] = 1.0;
+          }
+        }
+      }
+    }
+    buildCostmap();
+
+    function worldToGrid(x, z) {
+      return [
+        Math.max(0, Math.min(G_COLS - 1, Math.floor((x + WORLD.width / 2) / GRID_RES))),
+        Math.max(0, Math.min(G_ROWS - 1, Math.floor((z + WORLD.depth / 2) / GRID_RES))),
+      ];
+    }
+    function gridToWorld(gx, gz) {
+      return new THREE.Vector3(-WORLD.width / 2 + (gx + 0.5) * GRID_RES, 0.35, -WORLD.depth / 2 + (gz + 0.5) * GRID_RES);
+    }
+
+    function planAStarPath(startPos, goalPos) {
+      const [sx, sz] = worldToGrid(startPos.x, startPos.z);
+      let [gx, gz] = worldToGrid(goalPos.x, goalPos.z);
+      if (!isFinite(costmap[gz * G_COLS + gx])) {
+        // Snap goal to nearest free cell
+        let bestD = Infinity, bx = gx, bz = gz;
+        for (let dz = -4; dz <= 4; dz++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            const nx = gx + dx, nz = gz + dz;
+            if (nx >= 0 && nx < G_COLS && nz >= 0 && nz < G_ROWS && isFinite(costmap[nz * G_COLS + nx])) {
+              const d = dx * dx + dz * dz;
+              if (d < bestD) { bestD = d; bx = nx; bz = nz; }
+            }
+          }
+        }
+        gx = bx; gz = bz;
+      }
+
+      const total = G_COLS * G_ROWS;
+      const gScore = new Float32Array(total).fill(Infinity);
+      const cameFrom = new Int32Array(total).fill(-1);
+      const closed = new Uint8Array(total);
+      const startIdx = sz * G_COLS + sx;
+      const goalIdx = gz * G_COLS + gx;
+      gScore[startIdx] = 0;
+
+      const open = [{ idx: startIdx, f: Math.hypot(gx - sx, gz - sz) }];
+      const dirs = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
+
+      while (open.length > 0) {
+        let bestI = 0;
+        for (let i = 1; i < open.length; i++) if (open[i].f < open[bestI].f) bestI = i;
+        const cur = open.splice(bestI, 1)[0].idx;
+        if (cur === goalIdx) break;
+        if (closed[cur]) continue;
+        closed[cur] = 1;
+
+        const cx = cur % G_COLS, cz = Math.floor(cur / G_COLS);
+        for (const [dx, dz, step] of dirs) {
+          const nx = cx + dx, nz = cz + dz;
+          if (nx < 0 || nx >= G_COLS || nz < 0 || nz >= G_ROWS) continue;
+          const nIdx = nz * G_COLS + nx;
+          if (closed[nIdx]) continue;
+          const cellCost = costmap[nIdx];
+          if (!isFinite(cellCost)) continue;
+          // Prevent diagonal corner cutting through inflated walls
+          if (dx !== 0 && dz !== 0) {
+            if (!isFinite(costmap[cz * G_COLS + nx]) || !isFinite(costmap[nz * G_COLS + cx])) continue;
+          }
+          const tentG = gScore[cur] + step * cellCost;
+          if (tentG < gScore[nIdx]) {
+            gScore[nIdx] = tentG;
+            cameFrom[nIdx] = cur;
+            open.push({ idx: nIdx, f: tentG + Math.hypot(gx - nx, gz - nz) });
+          }
+        }
+      }
+
+      const raw = [];
+      let c = goalIdx;
+      while (c !== -1 && c !== startIdx) {
+        raw.push(gridToWorld(c % G_COLS, Math.floor(c / G_COLS)));
+        c = cameFrom[c];
+      }
+      raw.reverse();
+      return raw.length > 0 ? raw : [goalPos.clone()];
+    }
+
+    // Visual A* Planned Path Line on Floor
+    const planPathGeo = new THREE.BufferGeometry();
+    const planPathLine = new THREE.Line(
+      planPathGeo,
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78 })
+    );
+    scene.add(planPathLine);
+
+    function updatePlanVisual() {
+      const pts = [new THREE.Vector3(rover.pos.x, 0.12, rover.pos.z)];
+      for (let i = rover.pathIdx; i < rover.path.length; i++) {
+        pts.push(new THREE.Vector3(rover.path[i].x, 0.12, rover.path[i].z));
+      }
+      planPathGeo.setFromPoints(pts);
+      planPathLine.visible = STATE.autoMode && pts.length > 1;
+    }
+
+    // Proactive DWA / Multi-Ray Velocity-Obstacle Local Avoidance
+    function computeLocalAvoidance(desiredYaw, baseSpeed) {
+      const lookahead = 2.85;
+      const fanRays = 13;
+      const arcRad = THREE.MathUtils.degToRad(75);
+      let avoidReason = null;
+      let minClearance = lookahead;
+      let steerBias = 0;
+
+      for (let i = 0; i < fanRays; i++) {
+        const rel = ((i / (fanRays - 1)) - 0.5) * 2 * arcRad;
+        const ang = rover.yaw + rel;
+        const dx = Math.cos(ang), dz = -Math.sin(ang);
+
+        let rayHitDist = lookahead;
+        let rayMat = null;
+        for (const seg of WALL_SEGMENTS) {
+          const hit = intersectSegment(rover.pos.x, rover.pos.z, dx, dz, lookahead, seg);
+          if (hit && hit.t < rayHitDist) {
+            rayHitDist = hit.t;
+            rayMat = seg.mat;
+          }
+        }
+        // Predict dynamic human positions 0.65 s ahead (Velocity Obstacle)
+        for (const h of humans) {
+          const px = h.pos.x + Math.cos(h.dir) * STATE.walkSpeed * 0.65;
+          const pz = h.pos.z + Math.sin(h.dir) * STATE.walkSpeed * 0.65;
+          const fx = rover.pos.x - px, fz = rover.pos.z - pz;
+          const b = 2 * (fx * dx + fz * dz);
+          const c = fx * fx + fz * fz - (h.radius + rover.radius + 0.15) ** 2;
+          const disc = b * b - 4 * c;
+          if (disc >= 0) {
+            const t = (-b - Math.sqrt(disc)) / 2;
+            if (t > 0.1 && t < rayHitDist) {
+              rayHitDist = t;
+              rayMat = 'human';
+            }
+          }
+        }
+
+        if (rayHitDist < lookahead) {
+          const urgency = Math.pow(1.0 - rayHitDist / lookahead, 1.4);
+          // Steer away from blocked side; if dead ahead, pick open side
+          const sideSign = Math.abs(rel) < 0.08 ? 1.0 : -Math.sign(rel);
+          steerBias += sideSign * urgency * 0.65;
+          if (Math.abs(rel) < 0.55 && rayHitDist < minClearance) {
+            minClearance = rayHitDist;
+            avoidReason = rayMat;
+          }
+        }
+      }
+
+      // Smooth speed throttling as clearance shrinks
+      let targetSpeed = baseSpeed;
+      if (minClearance < 2.1) {
+        const ratio = Math.max(0.0, (minClearance - 0.72) / (2.1 - 0.72));
+        targetSpeed = baseSpeed * Math.max(0.12, ratio);
+      }
+      if (minClearance < 0.78) targetSpeed = 0.0; // Full stop & pivot in place if human cuts right in front
+
+      let cmdYaw = desiredYaw + THREE.MathUtils.clamp(steerBias, -1.25, 1.25);
+      return { cmdYaw, targetSpeed, avoidReason };
+    }
+
+    rover.path = planAStarPath(rover.pos, WAYPOINTS[0]);
 
     function resolveCollisions(pos, radius, skipHumanIdx = -1) {
       let hitMat = null;
@@ -893,39 +1105,75 @@
       const dt = Math.min(0.05, clock.getDelta());
       STATE.simTime += dt;
 
+      let avoidReason = null;
       if (STATE.autoMode) {
-        const target = WAYPOINTS[rover.waypointIdx];
-        const toTarget = new THREE.Vector3().subVectors(target, rover.pos);
-        if (toTarget.length() < 0.85) {
-          rover.waypointIdx = (rover.waypointIdx + 1) % WAYPOINTS.length;
+        if (rover.pathIdx >= rover.path.length) {
+          if (rover.customGoal) {
+            rover.customGoal = null;
+          } else {
+            rover.waypointIdx = (rover.waypointIdx + 1) % WAYPOINTS.length;
+          }
+          const nextGoal = rover.customGoal || WAYPOINTS[rover.waypointIdx];
+          rover.path = planAStarPath(rover.pos, nextGoal);
+          rover.pathIdx = 0;
+        }
+        const wp = rover.path[rover.pathIdx] || rover.pos;
+        const toWp = new THREE.Vector3().subVectors(wp, rover.pos);
+        if (toWp.length() < 0.65) {
+          rover.pathIdx++;
         } else {
-          const desiredYaw = Math.atan2(-toTarget.z, toTarget.x);
-          let diff = desiredYaw - rover.yaw;
+          const desiredYaw = Math.atan2(-toWp.z, toWp.x);
+          const dwa = computeLocalAvoidance(desiredYaw, rover.maxSpeed);
+          avoidReason = dwa.avoidReason;
+
+          let diff = dwa.cmdYaw - rover.yaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          rover.yaw += diff * Math.min(1, dt * 3.2);
-          rover.pos.x += Math.cos(rover.yaw) * rover.speed * dt;
-          rover.pos.z -= Math.sin(rover.yaw) * rover.speed * dt;
+
+          const desiredOmega = THREE.MathUtils.clamp(diff * 3.0, -rover.maxOmega, rover.maxOmega);
+          rover.omega = THREE.MathUtils.lerp(rover.omega, desiredOmega, Math.min(1, dt * 8.0));
+          rover.yaw += rover.omega * dt;
+
+          // Reduce forward speed on sharp turns (realistic UGV unicycle constraint)
+          const turnFactor = Math.max(0.25, 1.0 - Math.abs(diff) / Math.PI);
+          const targetV = dwa.targetSpeed * turnFactor;
+          rover.v = THREE.MathUtils.lerp(rover.v, targetV, Math.min(1, dt * 4.5));
+          rover.speed = rover.v;
+
+          rover.pos.x += Math.cos(rover.yaw) * rover.v * dt;
+          rover.pos.z -= Math.sin(rover.yaw) * rover.v * dt;
         }
+        updatePlanVisual();
       } else {
-        const turnSpeed = 2.0;
-        if (keys['KeyQ'] || keys['KeyA']) rover.yaw += turnSpeed * dt;
-        if (keys['KeyE'] || keys['KeyD']) rover.yaw -= turnSpeed * dt;
+        planPathLine.visible = false;
+        const turnSpeed = 2.1;
+        let omegaCmd = 0;
+        if (keys['KeyQ'] || keys['KeyA']) omegaCmd += turnSpeed;
+        if (keys['KeyE'] || keys['KeyD']) omegaCmd -= turnSpeed;
+        rover.omega = THREE.MathUtils.lerp(rover.omega, omegaCmd, Math.min(1, dt * 10));
+        rover.yaw += rover.omega * dt;
+
         let move = 0;
         if (keys['KeyW']) move += 1;
         if (keys['KeyS']) move -= 1;
-        rover.pos.x += Math.cos(rover.yaw) * move * rover.speed * dt;
-        rover.pos.z -= Math.sin(rover.yaw) * move * rover.speed * dt;
+        const targetV = move * rover.maxSpeed;
+        rover.v = THREE.MathUtils.lerp(rover.v, targetV, Math.min(1, dt * 6));
+        rover.speed = Math.abs(rover.v);
+        rover.pos.x += Math.cos(rover.yaw) * rover.v * dt;
+        rover.pos.z -= Math.sin(rover.yaw) * rover.v * dt;
       }
 
       const bumperHit = resolveCollisions(rover.pos, rover.radius, -1);
       const bumperEl = document.getElementById('m-bumper');
       if (bumperHit) {
-        bumperEl.textContent = `Guard: ${bumperHit.toUpperCase()}`;
-        bumperEl.className = 'px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40';
+        bumperEl.textContent = `Contact: ${bumperHit.toUpperCase()}`;
+        bumperEl.className = 'px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-500/40';
+      } else if (avoidReason) {
+        bumperEl.textContent = `Avoid: ${avoidReason.toUpperCase()} (${rover.v.toFixed(1)}m/s)`;
+        bumperEl.className = 'px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
       } else {
-        bumperEl.textContent = 'Guard: Clear';
-        bumperEl.className = 'px-1.5 py-0.5 rounded bg-slate-800/90 text-slate-300';
+        bumperEl.textContent = STATE.autoMode ? `A*+DWA (${rover.v.toFixed(1)}m/s)` : `Manual (${rover.v.toFixed(1)}m/s)`;
+        bumperEl.className = 'px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
       }
 
       roverGroup.position.copy(rover.pos);
@@ -1069,11 +1317,13 @@
           syncFlashUI(false); setCam('overview', 'cam-overview');
         } else if (s === 'glass') {
           syncFlashUI(false);
-          rover.pos.set(-1.5, 0.35, -5.0); rover.yaw = 0;
+          rover.pos.set(-1.5, 0.35, -5.0); rover.yaw = 0; rover.v = 0;
+          rover.path = planAStarPath(rover.pos, WAYPOINTS[2]); rover.pathIdx = 0;
           setCam('overview', 'cam-overview');
         } else if (s === 'nlos') {
           syncFlashUI(false);
-          rover.pos.set(5.0, 0.35, -5.0); rover.yaw = 0.2;
+          rover.pos.set(5.0, 0.35, -5.0); rover.yaw = 0.2; rover.v = 0;
+          rover.path = planAStarPath(rover.pos, WAYPOINTS[4]); rover.pathIdx = 0;
           setCam('corner', 'cam-corner');
         } else if (s === 'flash') {
           syncFlashUI(true);

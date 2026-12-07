@@ -10,7 +10,6 @@ A complete open-source toolkit for sub-inch civil-engineering terrain surveying 
 
 <img src="docs/ccet-gfb-3d-sim.gif" alt="CCET GFB 3D Simulation" width="98%">
 
-[Launch Latest Simulation](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/ccet_gfb_3d_simulator-v3.html) 
 
 ## Interactive Simulations (`simulations/`)
 

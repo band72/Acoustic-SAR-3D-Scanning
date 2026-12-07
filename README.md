@@ -109,14 +109,11 @@ pip install numpy scipy scikit-image shapely ezdxf torch opencv-python-headless 
 
 - **Radar:** TI AWR2243BOOST + DCA1000EVM (77–81 GHz, 4 GHz BW, 37.5 mm range resolution)
 - **Compute:** NVIDIA Jetson Orin Nano (FP16 / TensorRT)
-
+- **GNSS/IMU:** ArduSimple simpleRTK3B (RTK-fixed)
+- **Approximate BOM:** ~\$680
 
 ## License
 
-Course content (book, slides, LaTeX sources, figures, workbook and sample data): CC BY-NC-ND 4.0. You may share it with credit, for non-commercial purposes, without modification. For commercial use, adaptation or instructor licensing, contact the author.
+All code, simulators, and configuration scripts in this repository are licensed under the **MIT License** — see [`LICENSE`](LICENSE) for full terms.
 
-Code (the Python scripts): MIT. See LICENSE-CODE.
-
-Full terms are in LICENSE.
-- **GNSS/IMU:** ArduSimple simpleRTK3B (RTK-fixed)
-- **Approximate BOM:** ~\$680
+Research papers, figures, workbooks, and course/seminar documentation in `paper/` are licensed under CC BY-NC-ND 4.0 (non-commercial sharing with attribution, no derivatives).

@@ -15,6 +15,7 @@ A complete open-source toolkit for sub-inch civil-engineering terrain surveying 
 
 | Simulation | File | View |
 |------------|------|------|
+| **100 ft Visuo-Acoustic 3DGS-SLAM, mmWave SAR &amp; Neural SDF Studio (r3 STUDIO)** | [`3d_acoustic_voxel_gaussian_splat_simulation_r3.html`](simulations/3d_acoustic_voxel_gaussian_splat_simulation_r3.html) | [Launch](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r3.html) |
 | **100 ft Visuo-Acoustic 3DGS-SLAM, mmWave SAR &amp; Neural SDF Studio (r2 PRO)** | [`3d_acoustic_voxel_gaussian_splat_simulation_r2.html`](simulations/3d_acoustic_voxel_gaussian_splat_simulation_r2.html) | [Launch](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r2.html) |
 | **100 ft Unified Visuo-Acoustic 3DGS-SLAM & Wave-Physics Simulator (r1)** | [`3d_acoustic_voxel_gaussian_splat_simulation_r1.html`](simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html) | [Launch](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html) |
 | 3D Acoustic Voxel & Gaussian Splatting Simulation (r0) | [`3d_acoustic_voxel_gaussian_splat_simulation_r0.html`](simulations/3d_acoustic_voxel_gaussian_splat_simulation_r0.html) | [Launch](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r0.html) |
@@ -55,6 +56,7 @@ A complete open-source toolkit for sub-inch civil-engineering terrain surveying 
 | File | Description |
 |------|-------------|
 | [`MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md`](paper/MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md) | **Master Technical Paper** — unified governing equations, 6 wave-physics modules & 12 worked numerical solutions |
+| [`PAPER_ANALYSIS_AND_RECOMMENDATIONS.md`](paper/PAPER_ANALYSIS_AND_RECOMMENDATIONS.md) | **Paper Audit & Recommendations** — cross-paper synthesis, gap analysis & `r3` / `code/python/` upgrades |
 | [`MASTER_WORKED_SOLUTIONS.xlsx`](paper/MASTER_WORKED_SOLUTIONS.xlsx) | **Worked Solutions Workbook** — formula-driven Excel spreadsheet for all 12 problems + 100 ft link-budget sweep |
 | [`MASTER_WORKED_SOLUTIONS.ipynb`](paper/MASTER_WORKED_SOLUTIONS.ipynb) | **Worked Solutions Notebook** — executable Jupyter notebook verifying Problems 1–12 with SNR & thermal tomography plots |
 | [`SEMINAR_SIMPLE_CONCEPTS.md`](paper/SEMINAR_SIMPLE_CONCEPTS.md) | **Seminar Teaching Guide** — plain-English core concepts, intuition & 10-minute live simulator demo script |

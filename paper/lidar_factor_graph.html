@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive 2D LiDAR Factor Graph Simulation</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --orange: #f97316;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    p.subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
+    .container {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 20px;
+      max-width: 1150px;
+      width: 100%;
+    }
+    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    canvas {
+      width: 100%;
+      height: 460px;
+      background: #0b1120;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .legend span { display: flex; align-items: center; gap: 6px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    .sq { width: 11px; height: 11px; display: inline-block; }
+    .controls { display: flex; flex-direction: column; gap: 14px; }
+    .control-group { display: flex; flex-direction: column; gap: 4px; }
+    .control-header { display: flex; justify-content: space-between; font-size: 0.9rem; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .btn-row { display: flex; gap: 10px; margin-top: 4px; }
+    button {
+      flex: 1;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-opt { background: var(--green); color: #052e16; }
+    .btn-reset { background: var(--red); color: #fff; }
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .metric-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .metric-label { font-size: 0.78rem; color: var(--muted); }
+    .metric-val { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 0.85rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+</head>
+<body>
+
+  <h1>2D LiDAR Factor Graph Simulation</h1>
+  <p class="subtitle">Adjust sensor drift and "rubber-band" factor weights, then snap the graph into global alignment.</p>
+
+  <div class="container">
+    <div class="card">
+      <canvas id="simCanvas" width="600" height="460"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:#64748b;"></i> Ground Truth (10m x 10m)</span>
+        <span><i class="dot" style="background:var(--red);"></i> Naive Drift (No Graph)</span>
+        <span><i class="dot" style="background:var(--accent);"></i> State Nodes (x0...x4)</span>
+        <span><i class="sq" style="background:var(--orange);"></i> LiDAR/IMU Factor</span>
+        <span><i class="sq" style="background:var(--purple);"></i> Loop Closure Factor</span>
+        <span><i class="sq" style="background:var(--green);"></i> GPS Anchor</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <div class="control-group">
+          <div class="control-header">
+            <label>Corner Turn Bias (Sensor Drift)</label>
+            <span id="biasVal" class="mono">+4.0 deg</span>
+          </div>
+          <input type="range" id="biasSlider" min="0" max="10" step="0.5" value="4.0" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label>Loop Closure Stiffness (x4 to x0)</label>
+            <span id="loopVal" class="mono">w = 15</span>
+          </div>
+          <input type="range" id="loopSlider" min="0" max="30" step="1" value="15" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label>LiDAR Odometry + IMU Stiffness</label>
+            <span id="odomVal" class="mono">w = 2</span>
+          </div>
+          <input type="range" id="odomSlider" min="1" max="10" step="0.5" value="2" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label>GPS Anchor Stiffness (x0)</label>
+            <span id="gpsVal" class="mono">w = 20</span>
+          </div>
+          <input type="range" id="gpsSlider" min="1" max="30" step="1" value="20" />
+        </div>
+
+        <div class="btn-row">
+          <button class="btn-opt" id="optBtn">Optimize (Snap Rubber Bands)</button>
+          <button class="btn-reset" id="resetBtn">Reset to Naive Drift</button>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric-box">
+          <div class="metric-label">Loop Closure Gap (x4 to x0)</div>
+          <div class="metric-val mono" id="gapMetric" style="color:var(--red);">2.10 m</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-label">Total Weighted Residual Error</div>
+          <div class="metric-val mono" id="errMetric" style="color:var(--accent);">992.25</div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Node</th>
+            <th>True (X, Y)</th>
+            <th>Naive (X, Y)</th>
+            <th>Current Graph (X, Y)</th>
+          </tr>
+        </thead>
+        <tbody id="poseTable" class="mono"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const truePoses = [
+      [0.0,  0.0, 0.0],
+      [10.0, 0.0, Math.PI / 2],
+      [10.0, 10.0, Math.PI],
+      [0.0,  10.0, -Math.PI / 2],
+      [0.0,  0.0, 0.0]
+    ];
+
+    const stepLengths = [10.2, 10.3, 9.8, 10.1];
+    let naivePoses = [];
+    let currentPoses = [];
+    let isOptimizing = false;
+
+    const biasSlider = document.getElementById('biasSlider');
+    const loopSlider = document.getElementById('loopSlider');
+    const odomSlider = document.getElementById('odomSlider');
+    const gpsSlider  = document.getElementById('gpsSlider');
+
+    function getParams() {
+      return {
+        biasRad: (parseFloat(biasSlider.value) * Math.PI) / 180,
+        wLoop: parseFloat(loopSlider.value),
+        wOdom: parseFloat(odomSlider.value),
+        wGps: parseFloat(gpsSlider.value)
+      };
+    }
+
+    function computeNaive() {
+      const { biasRad } = getParams();
+      naivePoses = [[0, 0, 0]];
+      for (let i = 0; i < 4; i++) {
+        const [x, y, th] = naivePoses[i];
+        const dist = stepLengths[i];
+        const dTh = Math.PI / 2 + biasRad;
+        naivePoses.push([
+          x + dist * Math.cos(th),
+          y + dist * Math.sin(th),
+          th + dTh
+        ]);
+      }
+      currentPoses = naivePoses.map(p => [...p]);
+    }
+
+    function computeResiduals(poses) {
+      const { biasRad, wLoop, wOdom, wGps } = getParams();
+      const r = [];
+
+      r.push(wGps * (poses[0][0] - truePoses[0][0]));
+      r.push(wGps * (poses[0][1] - truePoses[0][1]));
+      r.push(wGps * (poses[0][2] - truePoses[0][2]));
+
+      for (let i = 0; i < 4; i++) {
+        const dist = stepLengths[i];
+        const dTh = Math.PI / 2 + biasRad;
+        const [xi, yi, thi] = poses[i];
+        const [xj, yj, thj] = poses[i + 1];
+
+        r.push(wOdom * ((xj - xi) - dist * Math.cos(thi)));
+        r.push(wOdom * ((yj - yi) - dist * Math.sin(thi)));
+        r.push(wOdom * ((thj - thi) - dTh));
+      }
+
+      r.push(wLoop * (poses[4][0] - poses[0][0]));
+      r.push(wLoop * (poses[4][1] - poses[0][1]));
+
+      return r;
+    }
+
+    function stepGaussNewton() {
+      const flat = currentPoses.flat();
+      const n = flat.length;
+      const r0 = computeResiduals(currentPoses);
+      const m = r0.length;
+      const eps = 1e-5;
+
+      const J = Array.from({ length: m }, () => new Array(n).fill(0));
+      for (let j = 0; j < n; j++) {
+        const perturbed = [...flat];
+        perturbed[j] += eps;
+        const pPoses = [];
+        for (let k = 0; k < 5; k++) pPoses.push(perturbed.slice(k * 3, k * 3 + 3));
+        const r1 = computeResiduals(pPoses);
+        for (let i = 0; i < m; i++) {
+          J[i][j] = (r1[i] - r0[i]) / eps;
+        }
+      }
+
+      const H = Array.from({ length: n }, () => new Array(n).fill(0));
+      const g = new Array(n).fill(0);
+      const damping = 2.0;
+
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          let sum = 0;
+          for (let k = 0; k < m; k++) sum += J[k][i] * J[k][j];
+          H[i][j] = sum + (i === j ? damping : 0);
+        }
+        let gSum = 0;
+        for (let k = 0; k < m; k++) gSum += J[k][i] * r0[k];
+        g[i] = gSum;
+      }
+
+      const aug = H.map((row, i) => [...row, -g[i]]);
+      for (let i = 0; i < n; i++) {
+        let maxRow = i;
+        for (let k = i + 1; k < n; k++) {
+          if (Math.abs(aug[k][i]) > Math.abs(aug[maxRow][i])) maxRow = k;
+        }
+        [aug[i], aug[maxRow]] = [aug[maxRow], aug[i]];
+        for (let k = i + 1; k < n; k++) {
+          const factor = aug[k][i] / aug[i][i];
+          for (let j = i; j <= n; j++) aug[k][j] -= factor * aug[i][j];
+        }
+      }
+
+      const delta = new Array(n).fill(0);
+      for (let i = n - 1; i >= 0; i--) {
+        let sum = aug[i][n];
+        for (let j = i + 1; j < n; j++) sum -= aug[i][j] * delta[j];
+        delta[i] = sum / aug[i][i];
+      }
+
+      let stepNorm = 0;
+      for (let k = 0; k < 5; k++) {
+        for (let d = 0; d < 3; d++) {
+          const idx = k * 3 + d;
+          currentPoses[k][d] += delta[idx];
+          stepNorm += delta[idx] * delta[idx];
+        }
+      }
+      if (Math.sqrt(stepNorm) < 1e-4) isOptimizing = false;
+    }
+
+    function toCanvas(x, y) {
+      const scale = 30;
+      const offsetX = 140;
+      const offsetY = 370;
+      return [offsetX + x * scale, offsetY - y * scale];
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 1;
+      for (let gx = -4; gx <= 14; gx += 2) {
+        const [px] = toCanvas(gx, 0);
+        ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, canvas.height); ctx.stroke();
+      }
+      for (let gy = -4; gy <= 14; gy += 2) {
+        const [, py] = toCanvas(0, gy);
+        ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(canvas.width, py); ctx.stroke();
+      }
+
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      truePoses.forEach((p, idx) => {
+        const [cx, cy] = toCanvas(p[0], p[1]);
+        idx === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      naivePoses.forEach((p, idx) => {
+        const [cx, cy] = toCanvas(p[0], p[1]);
+        idx === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      currentPoses.forEach((p, idx) => {
+        const [cx, cy] = toCanvas(p[0], p[1]);
+        idx === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy);
+      });
+      ctx.stroke();
+
+      for (let i = 0; i < 4; i++) {
+        const [x1, y1] = toCanvas(currentPoses[i][0], currentPoses[i][1]);
+        const [x2, y2] = toCanvas(currentPoses[i + 1][0], currentPoses[i + 1][1]);
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(mx - 5, my - 5, 10, 10);
+      }
+
+      const [x0c, y0c] = toCanvas(currentPoses[0][0], currentPoses[0][1]);
+      const [x4c, y4c] = toCanvas(currentPoses[4][0], currentPoses[4][1]);
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x4c, y4c);
+      ctx.lineTo(x0c, y0c);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect((x0c + x4c) / 2 - 5, (y0c + y4c) / 2 - 5, 10, 10);
+
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x0c, y0c);
+      ctx.lineTo(x0c, y0c + 24);
+      ctx.stroke();
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(x0c - 6, y0c + 18, 12, 12);
+
+      currentPoses.forEach((p, idx) => {
+        const [cx, cy] = toCanvas(p[0], p[1]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`x${idx}`, cx, cy);
+      });
+    }
+
+    function updateUI() {
+      document.getElementById('biasVal').textContent = `+${parseFloat(biasSlider.value).toFixed(1)} deg`;
+      document.getElementById('loopVal').textContent = `w = ${loopSlider.value}`;
+      document.getElementById('odomVal').textContent = `w = ${odomSlider.value}`;
+      document.getElementById('gpsVal').textContent  = `w = ${gpsSlider.value}`;
+
+      const dx = currentPoses[4][0] - currentPoses[0][0];
+      const dy = currentPoses[4][1] - currentPoses[0][1];
+      const gap = Math.hypot(dx, dy);
+
+      const res = computeResiduals(currentPoses);
+      const totalErr = res.reduce((acc, v) => acc + v * v, 0);
+
+      const gapEl = document.getElementById('gapMetric');
+      gapEl.textContent = `${gap.toFixed(2)} m`;
+      gapEl.style.color = gap < 0.15 ? 'var(--green)' : 'var(--red)';
+
+      document.getElementById('errMetric').textContent = totalErr.toFixed(2);
+
+      const tbody = document.getElementById('poseTable');
+      tbody.innerHTML = truePoses.map((tp, i) => {
+        const np = naivePoses[i];
+        const cp = currentPoses[i];
+        return `
+          <tr>
+            <td><strong>x${i}</strong></td>
+            <td>(${tp[0].toFixed(1)}, ${tp[1].toFixed(1)})</td>
+            <td>(${np[0].toFixed(2)}, ${np[1].toFixed(2)})</td>
+            <td>(${cp[0].toFixed(2)}, ${cp[1].toFixed(2)})</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function loop() {
+      if (isOptimizing) {
+        stepGaussNewton();
+        updateUI();
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById('optBtn').addEventListener('click', () => { isOptimizing = true; });
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      isOptimizing = false;
+      computeNaive();
+      updateUI();
+    });
+
+    [biasSlider, loopSlider, odomSlider, gpsSlider].forEach(slider => {
+      slider.addEventListener('input', () => {
+        if (slider === biasSlider) {
+          isOptimizing = false;
+          computeNaive();
+        } else {
+          isOptimizing = true;
+        }
+        updateUI();
+      });
+    });
+
+    computeNaive();
+    updateUI();
+    loop();
+  </script>
+</body>
+</html>

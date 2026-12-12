@@ -1,6 +1,6 @@
 # Acoustic-SAR-3D-Scanning
 
-**Point-Cloud-Free 3D Civil Surveying via Acoustic SAR, mmWave Radar, and Neural Signed Distance Fields**
+**3D Civil Surveying via Acoustic SAR, mmWave Radar, and Neural Signed Distance Fields**
 
 A complete open-source toolkit for sub-inch civil-engineering terrain surveying that replaces traditional LiDAR point clouds with continuous Neural Signed Distance Fields (SDF), fusing airborne acoustic sensing, 79 GHz mmWave SAR (TI AWR2243), and camera-guided edge locking — all running in real time on NVIDIA Jetson Orin Nano. For full governing equations, wave-physics modules, and 12 step-by-step worked numerical solutions, read the **[Master Technical Paper & Worked Problem-Solving Guide](paper/MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md)**.
 

@@ -11,6 +11,10 @@ A complete open-source toolkit for sub-inch civil-engineering terrain surveying 
 <img src="docs/ccet-gfb-3d-sim.gif" alt="CCET GFB 3D Simulation" width="98%">
 
 
+## Project Status & Roadmap
+
+This project is at the simulation and theory stage; measured data and results are still to come. See the **[roadmap, to-do chart and milestones](ROADMAP.md)**.
+
 ## Interactive Simulations (`simulations/`)
 
 | Simulation | File | View |

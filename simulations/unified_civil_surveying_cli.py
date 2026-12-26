@@ -125,8 +125,7 @@ class EdgeLockedTerrainSDF(nn.Module):
 # 3. MODE 1: WAVE-SPACE ACOUSTIC VS. 79 GHZ MMWAVE SAR BENCHMARK AT 100 FT
 # ==============================================================================
 def run_wave_space_benchmark():
-    print("
-" + "=" * 72)
+    print("\n" + "=" * 72)
     print("MODE 1: 100-FT AIRBORNE ACOUSTIC VS. 79 GHZ MMWAVE SAR BENCHMARK")
     print("=" * 72)
     X, Y, Z_true, _ = build_civil_corridor_ground_truth(nx=100, ny=100)
@@ -153,8 +152,7 @@ def run_wave_space_benchmark():
 # 4. MODE 2: CAMERA-GUIDED EDGE-LOCKED ACOUSTIC FUSION (~$680 RIG)
 # ==============================================================================
 def run_camera_acoustic_fusion(smoke_density=0.10):
-    print("
-" + "=" * 72)
+    print("\n" + "=" * 72)
     print(f"MODE 2: CAMERA-GUIDED EDGE-LOCKED ACOUSTIC FUSION (Smoke={smoke_density:.2f})")
     print("=" * 72)
     X, Y, Z_true, true_edges = build_civil_corridor_ground_truth(nx=80, ny=80)
@@ -295,8 +293,7 @@ class AdaptiveQuadtreeVectorEngine:
 
 
 def run_realtime_vector_engine(model=None, interval=0.25, max_depth=5, dxf_out="Unified_Civil_3D_Survey.dxf"):
-    print("
-" + "=" * 72)
+    print("\n" + "=" * 72)
     print(f"MODE 3: REAL-TIME GPU VECTOR SURFACE ENGINE ({DEVICE})")
     print("=" * 72)
     if model is None:
@@ -383,8 +380,7 @@ def run_realtime_vector_engine(model=None, interval=0.25, max_depth=5, dxf_out="
 # 6. MODE 4: NVIDIA JETSON ORIN NANO FP16 / TENSORRT DEPLOYMENT & BENCHMARK
 # ==============================================================================
 def run_jetson_tensorrt_export(onnx_path="edge_locked_terrain_sdf.onnx"):
-    print("
-" + "=" * 72)
+    print("\n" + "=" * 72)
     print("MODE 4: NVIDIA JETSON ORIN NANO ONNX / TENSORRT DEPLOYMENT PIPELINE")
     print("=" * 72)
     model = EdgeLockedTerrainSDF(hidden=64).to(DEVICE).eval()
@@ -418,15 +414,11 @@ def run_jetson_tensorrt_export(onnx_path="edge_locked_terrain_sdf.onnx"):
     q_per_sec = (4096 / (avg_ms / 1000.0)) / 1e6
 
     print(f"Batch Inference (4,096 SDF queries): {avg_ms:5.3f} ms ({q_per_sec:5.2f} Million queries/sec)")
-    print("
---- Jetson Orin Nano TensorRT Build Command (Run on Jetson Terminal) ---")
+    print("\n--- Jetson Orin Nano TensorRT Build Command (Run on Jetson Terminal) ---")
     print(
-        f"  /usr/src/tensorrt/bin/trtexec --onnx={onnx_path} \
-"
-        "    --saveEngine=edge_locked_sdf_fp16.engine \
-"
-        "    --fp16 --minShapes=xy_coords:256x2 \
-"
+        f"  /usr/src/tensorrt/bin/trtexec --onnx={onnx_path} \\\n"
+        "    --saveEngine=edge_locked_sdf_fp16.engine \\\n"
+        "    --fp16 --minShapes=xy_coords:256x2 \\\n"
         "    --optShapes=xy_coords:4096x2 --maxShapes=xy_coords:32768x2"
     )
 

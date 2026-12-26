@@ -38,7 +38,7 @@ Priority: **P1** blocks a milestone, **P2** is important, **P3** is cleanup.
 | Done | ID | Task | Milestone | Priority | Needs |
 |:---:|---|---|---|:---:|---|
 | ☑ | 0.1 | Fix the broken string literals in `unified_civil_surveying_cli.py` (first at line 128; both copies) | M0 | P1 | – |
-| ☐ | 0.2 | Add `requirements.txt`, including the missing `onnx` dependency | M0 | P1 | – |
+| ☑ | 0.2 | Add `requirements.txt`, including the missing `onnx` dependency | M0 | P1 | – |
 | ☐ | 0.3 | Add a CI job that runs each CLI mode | M0 | P1 | 0.1, 0.2 |
 | ☐ | 0.4 | Keep one copy of each script; `simulations/` and `code/` currently duplicate them | M0 | P2 | 0.1 |
 | ☐ | 0.5 | Fix the simulator link in the master paper, which returns 404 because of the repo name's capitalization | M0 | P2 | – |
@@ -74,7 +74,7 @@ Priority: **P1** blocks a milestone, **P2** is important, **P3** is cleanup.
 
 ### 1. The main CLI did not start (fixed)
 
-`unified_civil_surveying_cli.py` raised a `SyntaxError` at line 128. The string literals are now repaired in both copies and the first three modes run. The fourth, `jetson-trt`, still needs `onnx`, which is not listed as a dependency (task 0.2).
+`unified_civil_surveying_cli.py` raised a `SyntaxError` at line 128. The string literals are now repaired in both copies and the first three modes run. The fourth, `jetson-trt`, needed the unlisted `onnx` package, now in `requirements.txt`. Torch is capped below 2.16 because that release removed `torch.jit.trace`, which this mode uses.
 
 ### 2. The simulated accuracy is circular
 

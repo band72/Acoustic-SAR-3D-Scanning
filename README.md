@@ -107,7 +107,7 @@ python simulations/jetson_field_surveying_hud.py --mavlink udp:0.0.0.0:14550 --p
 ## Dependencies
 
 ```bash
-pip install numpy scipy scikit-image shapely ezdxf torch opencv-python-headless pyserial websockets
+pip install -r requirements.txt
 # Optional: pymavlink, rclpy (ROS 2)
 ```
 

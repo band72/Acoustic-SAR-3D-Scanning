@@ -1,0 +1,25 @@
+# Install with: pip install -r requirements.txt
+
+# Core: CLI, vector engine and field HUD
+numpy
+scipy
+ezdxf
+torch<2.16  # 2.16 removed torch.jit.trace, used by --mode jetson-trt
+opencv-python-headless
+pyserial
+websockets
+
+# ONNX export (--mode jetson-trt); newer torch releases also need onnxscript
+onnx
+onnxscript
+
+# Contour and geometry tools used by the SAR code in paper/
+scikit-image
+shapely
+
+# Notebooks in paper/
+matplotlib
+
+# Optional, install separately:
+#   pymavlink   MAVLink telemetry for the field HUD
+#   rclpy       comes with a ROS 2 installation, not from pip

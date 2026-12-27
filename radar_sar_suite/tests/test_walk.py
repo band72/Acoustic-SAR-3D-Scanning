@@ -68,10 +68,10 @@ def test_height_above_the_ground_is_used(tmp_path):
 
 
 def test_walk_screen_answers_and_checks_its_input(web):
-    ask = {"length_m": 2, "speed_m_s": 1.5, "frame_ms": 1, "drift_mm": 0, "jitter_mm": 0}
+    ask = {"length_m": 2, "speed_m_s": 1.5, "frame_ms": 1, "drift_mm": 0, "jitter_mm": 0, "turn_deg": 3}
     code, got = web("/api/walk", ask)
     assert code == 200 and got["simulated"] and got["score"]["matched"] == len(got["score"]["rows"]) > 0
-    for change, words in (({"speed_m_s": 3}, "frame period"), ({"length_m": 100}, "2 to 15 m"), ({"jitter_mm": -1}, "quick errors"), ({"frame_ms": 0.1}, "0.75"), ({"seed": -1}, "seed"), ({"bob_mm": "x"}, "bob mm")):
+    for change, words in (({"speed_m_s": 3}, "frame period"), ({"length_m": 100}, "2 to 15 m"), ({"jitter_mm": -1}, "quick errors"), ({"frame_ms": 0.1}, "0.75"), ({"seed": -1}, "seed"), ({"turn_deg": 40}, "15 degrees"), ({"angle_deg": 9}, "angle error"), ({"bob_mm": "x"}, "bob mm")):
         code, got = web("/api/walk", {**ask, **change})
         assert code == 400 and words in got["error"], (change, got)
 
@@ -137,3 +137,50 @@ def test_survey_choice_is_checked(short):
     for count, targets in ((1, many), (5, many), (-1, many), (2, many[:3])):
         with pytest.raises(ValueError):
             walk.survey(targets, count, 0.002)
+
+
+@pytest.fixture(scope="module")
+def turning():
+    return walk.simulate(P, length=3.0, speed=1.5, turn=3)
+
+
+def test_turning_is_harmless_when_the_angles_are_known(turning):
+    path, axis = walk.carry(turning, turning.path)
+    assert np.allclose(path, turning.path) and np.ptp(axis[:, 1]) > 0.05
+    out = walk.make_map(turning, path, False, axis=axis)
+    s = walk.score(out["points"], turning.targets, SPAN)
+    assert s["matched"] == len(s["rows"]) and s["extra"] == 0 and s["rmse"] < 0.001
+
+
+def test_ignored_turning_is_seen_in_the_map(turning):
+    path, axis = walk.carry(turning, turning.path, use=False)
+    assert np.all(axis == [1, 0, 0]) and np.std(path - turning.path, axis=0).max() > 0.002
+    s = walk.score(walk.make_map(turning, path, False, axis=axis)["points"], turning.targets, SPAN)
+    assert s["matched"] < len(s["rows"]) or s["extra"] > 0 or s["rmse"] > 0.01
+
+
+def test_angle_and_mounting_errors_move_the_radar_as_expected(turning, short):
+    angle = walk.carry(turning, turning.path, angle=0.5, distance=0.2)[0] - turning.path
+    # Tilting moves a radar hanging 200 mm down sideways, hardly up or down
+    assert np.sqrt(np.mean(angle[:, :2] ** 2)) == pytest.approx(0.2 * np.radians(0.5), rel=0.3) and np.abs(angle[:, 2]).max() < 1e-3
+    assert np.ptp(walk.carry(short, short.path, mounting=0.005)[0] - short.path, axis=0).max() < 1e-9  # without turning only a fixed shift
+    assert np.ptp(walk.carry(turning, turning.path, mounting=0.005)[0] - turning.path, axis=0).max() > 1e-4
+    for bad in ({"angle": -1}, {"distance": 2}, {"mounting": 0.1}):
+        with pytest.raises(ValueError):
+            walk.carry(turning, turning.path, **bad)
+
+
+def test_turned_receivers_are_placed_where_they_are():
+    """Exact echoes of one point for a board turned by 20 degrees focus only when the turn is known."""
+    x, turn = core.even_track(201, 0.002), np.radians(20)
+    axis, y, z = np.array([np.cos(turn), np.sin(turn), 0]), 4.0, -1.2
+    n, echo = np.arange(P.samples), np.empty((201, 4, P.samples), np.complex64)
+    for k, o in enumerate(core.rx_offsets(P)):
+        tau = (np.sqrt(x ** 2 + y ** 2 + z ** 2) + np.sqrt((x + o * axis[0]) ** 2 + (y - o * axis[1]) ** 2 + z ** 2)) / core.C
+        echo[:, k] = np.exp(2j * np.pi * ((P.first_sample_hz + P.slope * n / P.sample_rate) * tau[:, None] - 0.5 * P.slope * tau[:, None] ** 2))
+    size = {}
+    for name, a in (("known", np.tile(axis, (201, 1))), ("ignored", None)):
+        scan = core.Scan(P, echo, x, np.zeros(201), np.ones(201, bool), lift=np.full(201, 1.2), axis=a)
+        stack = core.backproject(scan, core.range_lines(scan, 6), np.array([0.0, 0.01]), np.array([y, y + 0.01]))[:, 0, 0]
+        size[name] = abs(stack.sum()) / np.abs(stack).sum()
+    assert size["known"] > 0.999 and size["ignored"] < 0.9

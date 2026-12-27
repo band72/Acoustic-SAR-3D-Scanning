@@ -502,19 +502,22 @@ class Suite:
     def walk(self, q):
         """Simulate carrying the radar past a scene, and map it from an imperfectly tracked path."""
         setup = (number(q, "length_m", 5), number(q, "speed_m_s", 1.2), number(q, "frame_ms", 1) / 1000, number(q, "bob_mm", 20) / 1000)
+        turn, angle, distance, mounting, use = number(q, "turn_deg", 0), number(q, "angle_deg", 0), number(q, "distance_mm", 100) / 1000, number(q, "mounting_mm", 0) / 1000, bool(q.get("use_angles", True))
         seed, drift, jitter = int(number(q, "seed", 1)), number(q, "drift_mm", 20) / 1000, number(q, "jitter_mm", 0.5) / 1000
         if seed < 0:
             raise ValueError("the random seed must be zero or more")
         walk.check_track(drift, jitter)
         surveyed, survey_error = int(number(q, "surveyed", 0)), number(q, "survey_mm", 2) / 1000
-        key = (*setup, seed)
+        key = (*setup, turn, seed)
         if self.walked is None or self.walked[0] != key:
             self.walked = None  # free the old one first
-            self.walked = key, walk.simulate(self.profile(1), *setup, seed=seed, progress=lambda f: self.progress.update(part=0.25 * f, text="Simulating the walk"))
+            self.walked = key, walk.simulate(self.profile(1), *setup, turn=turn, seed=seed, progress=lambda f: self.progress.update(part=0.25 * f, text="Simulating the walk"))
         made = self.walked[1]
         known = walk.survey(made.targets, surveyed, survey_error, seed)
-        path = walk.track(made, drift, jitter, seed)
-        out = walk.make_map(made, path, bool(q.get("focus")), lambda f, t: self.progress.update(part=0.25 + 0.75 * f, text=t))
+        path, axis = walk.carry(made, walk.track(made, drift, jitter, seed), angle, distance, mounting, seed, use)
+        out = walk.make_map(made, path, bool(q.get("focus")), lambda f, t: self.progress.update(part=0.25 + 0.75 * f, text=t), axis)
+        # What turning adds to the errors that the correction should expect
+        drift, jitter = float(np.hypot(drift, mounting)), float(np.hypot(jitter, np.radians(angle if use else turn) * distance))
         true, every, warnings = made.path, max(1, len(path) // 600), []
         span, names = (float(path[0, 0]) + walk.PIECE / 2, float(path[-1, 0]) - walk.PIECE / 2), {k["name"] for k in known}
         points, errors, before = out["points"], None, None

@@ -162,10 +162,16 @@
       <label>Speed (m/s)<input name="speed_m_s" type="number" step="any" value="1.2"></label>
       <label>Frame period (ms)<input name="frame_ms" type="number" step="any" value="1"></label>
       <label>Bobbing with each step (± mm)<input name="bob_mm" type="number" step="any" value="20"></label>
+      <label>Turning in the hand (± degrees)<input name="turn_deg" type="number" step="any" min="0" value="3"></label>
       <h2>Tracking errors</h2>
       <label>Slow drift (mm)<input name="drift_mm" type="number" step="any" value="20"></label>
       <label>Quick errors (mm)<input name="jitter_mm" type="number" step="any" value="0.5"></label>
       <label class="check"><input name="focus" type="checkbox" checked>Correct quick errors with autofocus</label>
+      <label>Angle error (degrees)<input name="angle_deg" type="number" step="any" min="0" value="0.1"></label>
+      <label>Tracker to radar (mm)<input name="distance_mm" type="number" step="any" min="0" value="100"></label>
+      <label>Error in measuring that (mm)<input name="mounting_mm" type="number" step="any" min="0" value="2"></label>
+      <label class="check"><input name="use_angles" type="checkbox" checked>Use the tracker's angles</label>
+      <p class="hint">The radar sits below the tracker, so turning moves it. The tracker's angles show by how much.</p>
       <h2>Surveyed reflectors</h2>
       <label>How many (0 for none)<input name="surveyed" type="number" step="1" min="0" value="3"></label>
       <label>Survey error (mm)<input name="survey_mm" type="number" step="any" min="0" value="2"></label>

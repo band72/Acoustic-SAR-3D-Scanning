@@ -209,7 +209,7 @@ $('#cloudscene').onclick = () => toScene({ type: 'cloud', points: state.cloud.po
 
 // Walk: the radar is carried instead of sliding
 state.walk = null;
-$('#walkform').onsubmit = e => { e.preventDefault(); job(async () => { const v = values(e.target); v.focus = !!v.focus; state.walk = await post('walk', v); drawWalk(); }); };
+$('#walkform').onsubmit = e => { e.preventDefault(); job(async () => { const v = values(e.target); v.focus = !!v.focus; v.use_angles = !!v.use_angles; state.walk = await post('walk', v); drawWalk(); }); };
 function drawWalk() {
   if ($('#walk').hidden) return; const r = state.walk, c = $('#walkmap'); $('#walkpathfig').hidden = !r;
   if (!r) { $('#walkout').replaceChildren(el('p', 'Simulate someone walking past a scene with the radar, and see how good the tracking has to be. A 5 m walk takes about half a minute.', 'hint')); canvas(c, 300); hover(c, () => ''); $('#walklist').replaceChildren(); return; }
@@ -218,7 +218,7 @@ function drawWalk() {
   g.lineWidth = 1.5; g.strokeStyle = '#5fd38a'; for (const q of s.rows) { g.beginPath(); g.arc(x.at(q.x), y.at(q.r), 9, 0, 7); g.stroke(); } g.strokeStyle = '#7cc4ff'; for (const q of r.known) g.strokeRect(x.at(q.x) - 9, y.at(q.y) - 9, 18, 18); g.fillStyle = MARK; for (const p of r.points) { g.beginPath(); g.arc(x.at(p.x), y.at(p.y), 3, 0, 7); g.fill(); }
   g.fillStyle = '#fbb315'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText('Simulated', box.x + 6, box.y + 6);
   hover(c, (px, py) => { const p = r.points.find(q => Math.hypot(x.at(q.x) - px, y.at(q.y) - py) < 10); return p ? `x ${p.x.toFixed(3)}, y ${p.y.toFixed(3)} m\nSeen in ${p.views} pieces, which differ by ${mm(p.spread)}${p.surveyed ? '\nSurveyed' : p.error ? '\nExpected error ' + mm(p.error) : ''}` : ''; });
-  $('#walkout').replaceChildren(el('p', '⚠ Simulated walk: this tests the method, not real-world accuracy. Turning of the radar in the hand is left out.', 'problem'), ...r.warnings.map(t => el('p', '⚠ ' + t, 'problem')),
+  $('#walkout').replaceChildren(el('p', '⚠ Simulated walk: this tests the method, not real-world accuracy. Uneven ground and timing errors are left out.', 'problem'), ...r.warnings.map(t => el('p', '⚠ ' + t, 'problem')),
     ...(r.corrected && r.before !== null && s.rmse !== null ? [el('p', `The ${r.known.length} surveyed reflectors cut the typical error from ${mm(r.before)} to ${mm(s.rmse)}.`)] : []),
     el('p', `Found ${s.matched} of ${s.rows.length} ${r.known.length ? 'other ' : ''}reflectors` + (s.extra ? `, and ${s.extra} false point${s.extra > 1 ? 's' : ''}` : ' and no false points') + `. ${s.rmse === null ? '' : `Typical position error (RMSE) ${mm(s.rmse)}` + (s.rmse_after_shift === null ? '.' : `, or ${mm(s.rmse_after_shift)} relative to each other.`)}`),
     el('p', `${r.seconds.toFixed(1)} s of walking, ${r.frames.toLocaleString('en')} frames, imaged in ${r.pieces} overlapping pieces. Autofocus was used in ${r.focused}.`, 'hint'));

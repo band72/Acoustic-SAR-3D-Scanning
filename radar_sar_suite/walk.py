@@ -9,8 +9,10 @@ Surveyed reflectors along the route can take out most of the drift: see correct(
 
 The radar's height above the ground is taken from the tracker, so every pixel lies on the ground.
 
-Left out: turning of the radar in the hand, errors in its mounting next to the tracker, uneven ground, and
-multiple bounces. Real walks will be worse.
+The radar also turns in the hand. It sits a little below the tracker, so turning moves it: carry() works out where it was
+from the tracker's angles. Turning also moves the receivers and points the antenna elsewhere.
+
+Left out: uneven ground, timing errors between radar and tracker, and multiple bounces. Real walks will be worse.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ PIECE = 0.6  # m of walking in one image
 VIEW = 25.0  # degrees to each side that the pieces use
 AREA = (2.5, 6.5)  # m beside the path that are mapped
 DRIFT_S, JITTER_S = 2.0, 0.05  # how long tracking errors last (one sigma of the smoothing)
+DOWN = 17.0  # degrees that the radar points below level
 REACH = 0.25  # m, a point this close to a reflector counts as finding it
 
 
@@ -39,6 +42,7 @@ class Walk:
     echo: np.ndarray  # (frame, receiver, sample) complex64
     time: np.ndarray  # s, middle of each chirp
     path: np.ndarray  # true x, y, z of the radar at those times
+    turned: np.ndarray  # true rotation of the radar at those times (frame, 3, 3); its first column is the row of receivers
     targets: list[dict]  # reflectors, all on the ground (z = 0)
     delay_m: float
 
@@ -62,6 +66,21 @@ def gait(t: np.ndarray, speed: float, sway: float, rng: np.random.Generator) -> 
     return np.array([x, y, z]).T + np.array(tremor).T
 
 
+def turning(t: np.ndarray, size: float, rng: np.random.Generator) -> np.ndarray:
+    """How the radar turns in the hand, as rotation matrices: with each step, with each pair of steps, and slowly. size in degrees."""
+    a, w = rng.uniform(0, 2 * np.pi, 9), 2 * np.pi * STEPS
+    sideways = 0.8 * np.sin(w / 2 * t + a[0]) + 0.2 * np.sin(w * t + a[1]) + 0.4 * np.sin(2 * np.pi * 0.3 * t + a[2])
+    updown = 0.7 * np.sin(w * t + a[3]) + 0.3 * np.sin(2 * np.pi * 0.4 * t + a[4])
+    rolling = 0.6 * np.sin(w / 2 * t + a[5]) + 0.2 * np.sin(w * t + a[6])
+    return rotations(size * np.array([sideways, updown, rolling]).T)
+
+
+def rotations(degrees: np.ndarray) -> np.ndarray:
+    """Matrices for turning sideways, up or down, and rolling (columns)."""
+    from scipy.spatial.transform import Rotation
+    return Rotation.from_euler("ZXY", degrees, degrees=True).as_matrix()
+
+
 def scene(length: float, rng: np.random.Generator) -> tuple[np.ndarray, list[dict]]:
     """Reflectors about every 80 cm along the walk, and weak ground clutter. Returns points (x, y, z, amplitude) and the reflectors."""
     n = max(3, int(length / 0.8))
@@ -74,10 +93,12 @@ def scene(length: float, rng: np.random.Generator) -> tuple[np.ndarray, list[dic
 
 
 def simulate(p: Profile, length: float = 5.0, speed: float = 1.2, frame_s: float = 0.001, sway: float = 0.02, noise: float = 60.0,
-             delay_m: float = 0.012, seed: int = 1, progress=lambda f: None) -> Walk:
+             turn: float = 0.0, delay_m: float = 0.012, seed: int = 1, progress=lambda f: None) -> Walk:
     """Echoes of a walk past the scene. One chirp per frame, and the radar keeps moving during each chirp."""
     if not (2 <= length <= 15 and 0.2 <= speed <= 3 and 0 <= sway <= 0.06):
         raise ValueError("the walk must be 2 to 15 m long, at 0.2 to 3 m/s, with 0 to 60 mm of bobbing")
+    if not 0 <= turn <= 15:
+        raise ValueError("the radar can turn by 0 to 15 degrees")
     if frame_s < 0.00075:
         raise ValueError("the frame period must be at least 0.75 ms")
     widest = core.wavelength(p) / 4 / np.sin(np.radians(VIEW))
@@ -90,22 +111,25 @@ def simulate(p: Profile, length: float = 5.0, speed: float = 1.2, frame_s: float
     start = np.arange(frames) * frame_s
     # The same random walk at the start, middle and end of every chirp
     state = rng.bit_generator.state
-    path = []
+    path, turned = [], []
     for t in (start, start + chirp / 2, start + chirp):
+        turned.append(turning(t, turn, np.random.default_rng([seed, 12])))
         rng.bit_generator.state = state
         path.append(gait(t, speed, sway, rng))
     offsets, rx_phase, tones, seeds = core.rx_offsets(p), rng.uniform(-np.pi, np.pi, NUM_RX), Tones(p.samples), np.random.SeedSequence([seed, 8]).spawn(frames)
     echo = np.empty((frames, NUM_RX, p.samples), np.complex64)
 
-    def delays(at):
+    def delays(at, matrix):
         d = points[:, :3] - at
-        side = d[:, 1] ** 2 + d[:, 2] ** 2
-        tx = np.sqrt(d[:, 0] ** 2 + side)
-        return tx, side, [(tx + np.sqrt((d[:, 0] - o) ** 2 + side) + 2 * delay_m) / C for o in offsets]
+        tx = np.linalg.norm(d, axis=1)
+        return d, tx, [(tx + np.linalg.norm(d - o * matrix[:, 0], axis=1) + 2 * delay_m) / C for o in offsets]
+
+    def gain(d, tx):  # of the antenna, for directions in the radar's own frame
+        return (1 - (d[:, 0] / tx) ** 2) * core.beam(np.arcsin(d[:, 2] / tx) + np.radians(DOWN))
 
     def work(m):
-        (tx, side, first), (_, _, last) = delays(path[0][m]), delays(path[2][m])
-        amp = 6000 * points[:, 3] * side / tx ** 4
+        (d, tx, first), (_, _, last) = delays(path[0][m], turned[0][m]), delays(path[2][m], turned[2][m])
+        amp = 6000 * points[:, 3] * (1 - (d[:, 0] / tx) ** 2) / tx ** 2 * gain(d @ turned[0][m], tx) / gain(d, tx)
         out = np.empty((NUM_RX, p.samples), complex)
         for k in range(NUM_RX):
             tau, change = first[k], (last[k] - first[k]) / p.samples  # delay at the first sample, and per sample
@@ -119,7 +143,7 @@ def simulate(p: Profile, length: float = 5.0, speed: float = 1.2, frame_s: float
         for done, _ in enumerate(ex.map(work, range(frames))):
             if done % 100 == 0:
                 progress(done / frames)
-    return Walk(p, echo, start + chirp / 2, path[1], targets, delay_m)
+    return Walk(p, echo, start + chirp / 2, path[1], turned[1], targets, delay_m)
 
 
 def check_track(drift: float, jitter: float) -> None:
@@ -134,6 +158,24 @@ def track(walk: Walk, drift: float, jitter: float, seed: int = 1) -> np.ndarray:
     return walk.path + drift * smooth_noise(len(walk.time), DRIFT_S * rate, rng) + jitter * smooth_noise(len(walk.time), JITTER_S * rate, rng)
 
 
+def carry(walk: Walk, path: np.ndarray, angle: float = 0.0, distance: float = 0.1, mounting: float = 0.0, seed: int = 1, use: bool = True) -> tuple[np.ndarray, np.ndarray]:
+    """Where the radar was, and which way its receivers pointed, from what the tracker reports.
+
+    path      from track(): the tracker's position errors are already in it
+    angle     RMS error of the reported angles (degrees); it changes as fast as the quick position errors, the worst case for focus
+    distance  from the tracker down to the radar (m)
+    mounting  RMS error in measuring that offset, in each direction (m)
+    use       False ignores the turning, as if the radar always pointed straight
+    """
+    if not (0 <= angle <= 5 and 0 <= distance <= 1 and 0 <= mounting <= 0.05):
+        raise ValueError("the angle error must be 0 to 5 degrees, the distance to the tracker 0 to 1000 mm and the mounting error 0 to 50 mm")
+    rng, rate = np.random.default_rng([seed, 13]), 1 / np.median(np.diff(walk.time))
+    wrong = rotations(angle * smooth_noise(len(walk.time), JITTER_S * rate, rng))
+    seen = walk.turned @ wrong if use else np.broadcast_to(np.eye(3), walk.turned.shape)
+    offset = np.array([0, 0, -distance])
+    return path + (seen - walk.turned) @ offset + seen @ (mounting * rng.normal(size=3)), seen[:, :, 0]
+
+
 def pieces(path: np.ndarray) -> list[slice]:
     """Overlapping stretches of the walk, PIECE long and half that apart."""
     x = np.maximum.accumulate(path[:, 0])
@@ -141,7 +183,7 @@ def pieces(path: np.ndarray) -> list[slice]:
     return [slice(int(np.searchsorted(x, a)), int(np.searchsorted(x, a + PIECE))) for a in starts]
 
 
-def make_map(walk: Walk, path: np.ndarray, focus: bool = True, progress=lambda f, t: None) -> dict:
+def make_map(walk: Walk, path: np.ndarray, focus: bool = True, progress=lambda f, t: None, axis: np.ndarray | None = None) -> dict:
     """Image every piece of the walk with the reported path, and join them.
 
     Returns points (x, y, strength in dB, views, spread in m, seen: what each piece measured), the pieces' images with
@@ -153,7 +195,7 @@ def make_map(walk: Walk, path: np.ndarray, focus: bool = True, progress=lambda f
     for i, part in enumerate(parts):
         at = path[part]
         middle = (at[0] + at[-1]) / 2
-        scan = Scan(p, walk.echo[part], at[:, 0] - middle[0], at[:, 1], np.ones(len(at), bool), walk.delay_m, lift=at[:, 2])
+        scan = Scan(p, walk.echo[part], at[:, 0] - middle[0], at[:, 1], np.ones(len(at), bool), walk.delay_m, lift=at[:, 2], axis=None if axis is None else axis[part])
         gx, gy, _ = core.make_grid(scan, -reach, reach, *AREA, limit=45_000)
         out = core.form_image(scan, gx, gy, focus)
         focused += out["focused"]

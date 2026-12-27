@@ -56,6 +56,7 @@ class Scan:
     rx_sign: int = 1  # -1 if the receivers run against the slider's motion
     info: dict = field(default_factory=dict)
     lift: np.ndarray | None = None  # m, the radar's height above the imaged surface in each frame; r then runs along that surface
+    axis: np.ndarray | None = None  # direction of the row of receivers in each frame (x, outward, up); along x if not given
 
     @property
     def aperture(self) -> float:
@@ -163,8 +164,14 @@ def _contributions(scan, lines, px, pr, pad=PAD):
     out = np.sqrt(dx * dx + dy2) + 2 * scan.delay_m
     start = np.arange(len(scan.x), dtype=np.int32) * lines.shape[2]
     for k, offset in enumerate(rx_offsets(p)):
-        path = np.square(dx - scan.rx_sign * offset)
-        path += dy2
+        if scan.axis is None:
+            path = np.square(dx - scan.rx_sign * offset)
+            path += dy2
+        else:  # the radar is turned, so its receivers also lie farther out or higher
+            ax, ay, az = scan.rx_sign * offset * scan.axis.T
+            path = np.square(dx - ax)
+            path += np.square(pr[:, None] - scan.y - ay)
+            path += np.square((0 if scan.lift is None else scan.lift) + az)
         np.sqrt(path, out=path)
         path += out
         cycles = (a + b * path) * path

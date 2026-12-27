@@ -56,7 +56,7 @@ Typical position errors (RMSE) from three simulated 5 m walks with 6 reflectors 
 | 10 mm | 0.5 mm | 17 mm | 16 mm |
 | 20 mm | 0.5 mm | 32 mm | 32 mm |
 
-All 18 reflectors were found in every row. Drift limits the accuracy, and autofocus cannot remove it. Surveyed reflectors can. Errors are RMS sizes in each direction. Turning of the radar in the hand, uneven ground and errors in mounting the radar next to the tracker are left out, so real walks will be worse.
+All 18 reflectors were found in every row. Drift limits the accuracy, and autofocus cannot remove it. Surveyed reflectors can. Errors are RMS sizes in each direction. These walks have no turning of the radar in the hand; see below for that. Uneven ground, timing errors between tracker and radar, and echoes that bounce more than once are left out, so real walks will be worse.
 
 ### Surveyed reflectors
 
@@ -74,6 +74,23 @@ Typical errors (RMSE) with autofocus, 0.5 mm quick errors at 20 mm drift, 1 mm a
 - The correction assumes that drift changes over about 2 s. With drift twice as fast or twice as slow, 3 surveyed reflectors still gave 2 to 7 mm.
 - With three or more, a wrongly surveyed reflector is reported. With only two it cannot be noticed.
 - Each point shows its expected error. At 20 mm drift it is about right. At 50 mm the typical real error was up to 1.6 times larger than stated.
+
+### Turning in the hand
+
+The radar also turns while it is carried. This moves it around the tracker and tilts its row of receivers, so the tracker's angles are used to work out where the radar really was. Two things can go wrong: the angles are slightly off, or the distance from tracker to radar was measured badly.
+
+Typical errors (RMSE) from three simulated 5 m walks with 3° turning, 20 mm drift, 0.5 mm quick errors, a 2 mm error in the measured tracker-to-radar distance, autofocus on:
+
+| Angle error | Tracker to radar | No survey | 3 surveyed |
+|---|---|---|---|
+| none | 100 mm | 31 mm | 4.3 mm |
+| 0.1° | 100 mm | 31 mm | 4.3 mm |
+| 0.3° | 100 mm | 32 mm | 4.1 mm |
+| 1° | 100 mm | 32 mm | 4.7 mm |
+| 1° | 30 mm | 32 mm | 4.1 mm |
+| angles not used | 100 mm | 37 mm, 2 false points | 8.1 mm |
+
+All reflectors were found in every row. Differences under about 1 mm mean little with only three walks. Angles good to 1° are enough here because autofocus removes most of what they leave. Without autofocus, not using the angles gave 50 mm errors and false points on a 3 m walk even with perfect tracking. Mount the radar close to the tracker: the same angle error then moves it less.
 
 ## Limits
 

@@ -22,6 +22,13 @@ const { execFile } = require('child_process');
   s.cfg.multiview = false; check('single stereo pair at 10 m', near(s.cameraSigma(10, side), 100 * 0.25 / (1060 * 0.12), 1e-9), (s.cameraSigma(10, side) * 100).toFixed(1) + ' cm');
   s.cfg.multiview = true; check('combined views help sideways, not straight ahead', s.cameraSigma(10, side) < 0.05 && s.cameraSigma(10, ahead) > 0.19, `${(s.cameraSigma(10, side) * 100).toFixed(1)} and ${(s.cameraSigma(10, ahead) * 100).toFixed(1)} cm`);
 }
+{ // track adjustment
+  const n = 101, q = new Array(100).fill(1), x = P.solveTrack(n, q, [[0, 0, 1e-9], [100, 5, 1e-9]], []);
+  check('adjustment spreads drift evenly between control points', near(x[50], 2.5, 1e-5) && near(x[20], 1, 1e-5));
+  const rel = [[0, 100, 4, 1e-4], [2, 98, 1, 0.5]], abs = [[0, 0, 1e-4], [40, 1, 2]], y = P.solveTrack(n, q, abs, rel); let worst = 0;
+  for (let i = 0; i < n; i++) { let g = 0; if (i) g += y[i] - y[i - 1]; if (i < 100) g += y[i] - y[i + 1]; for (const [k, z, v] of abs) if (k === i) g += (y[i] - z) / v; for (const [a, b, z, v] of rel) { if (a === i) g -= (y[b] - y[a] - z) / v; if (b === i) g += (y[b] - y[a] - z) / v; } worst = Math.max(worst, Math.abs(g)); }
+  check('adjustment with loop closure is a least-squares minimum', worst < 1e-3, worst.toExponential(1));
+}
 const rows = [];
 function layoutChecks(id) {
   const S = SCENES[id](), W = new P.World(S);
@@ -54,16 +61,17 @@ function measure(id, cond) {
   const per = { }, fix = [];
   for (const seed of [1, 2, 3, 4, 5]) {
     const sim = new P.Simulator(SCENES[id](), seed);
-    const mode = { 'weak RTK': 'site', 'ideal RTK': 'rtk' }[cond]; if (mode) { sim.cfg.positioning = mode; sim.reset(); } if (cond === 'dark + fog') Object.assign(sim.env, { light: 0.03, visM: 25 });
-    for (let k = 0; k < Math.min(1200, sim.scene.length / 0.12); k++) { sim.stepPose(0.1); sim.scene.stepMovers(0.1, sim.pose); sim.scan(0.1); }
-    const r = sim.summary(); fix.push([100 * sim.fixTime / sim.time, sim.maxGap]); for (const s in r) (per[s] = per[s] || []).push(r[s]);
+    const opt = { 'no survey': [0, false], 'loops only': [0, true], 'control only': [25, false] }[cond]; if (opt) { [sim.cfg.control, sim.cfg.loops] = opt; sim.reset(); }
+      const mode = { 'weak RTK': 'site', 'ideal RTK': 'rtk' }[cond]; if (mode) { sim.cfg.positioning = mode; sim.reset(); } if (cond === 'dark + fog') Object.assign(sim.env, { light: 0.03, visM: 25 });
+    for (let k = 0; k < (sim.scene.length + 15) / 0.12; k++) { sim.stepPose(0.1); sim.scene.stepMovers(0.1, sim.pose); sim.scan(0.1); }
+    sim.adjust(); const r = sim.summary(); fix.push([100 * sim.fixTime / sim.time, sim.maxGap]); for (const s in r) (per[s] = per[s] || []).push(r[s]);
   }
   for (const s in per) {
     const m = k => per[s].reduce((a, r) => a + (r[k] || 0), 0) / 5;
-    rows.push([id, cond, s, Math.round(m('points')), (m('detect') * 100).toFixed(1), (m('rangeRmse') * 100).toFixed(1), (m('rmse') * 100).toFixed(1), (m('p95') * 100).toFixed(0), Math.round(m('moving')), Math.round(m('ghost')), cond.includes('RTK') || id === 'office' ? '' : fix[0][0].toFixed(0), cond.includes('RTK') || id === 'office' ? '' : fix[0][1].toFixed(0)]);
+    rows.push([id, cond, s, Math.round(m('points')), (m('detect') * 100).toFixed(1), (m('rangeRmse') * 100).toFixed(1), (m('rmse') * 100).toFixed(1), (m('p95') * 100).toFixed(0), (m('near') * 100).toFixed(1), Math.round(m('moving')), Math.round(m('ghost')), cond.includes('RTK') || id === 'office' ? '' : fix[0][0].toFixed(0), cond.includes('RTK') || id === 'office' ? '' : fix[0][1].toFixed(0)]);
   }
 }
-const head = ['scene', 'condition', 'sensor', 'points', 'detected_pct', 'range_rmse_cm', 'position_rmse_cm', 'position_p95_cm', 'moving_removed', 'ghost_points', 'rtk_fixed_pct', 'longest_gap_m'];
+const head = ['scene', 'condition', 'sensor', 'points', 'detected_pct', 'range_rmse_cm', 'position_rmse_cm', 'position_p95_cm', 'rmse_within_10m_cm', 'moving_removed', 'ghost_points', 'rtk_fixed_pct', 'longest_gap_m'];
 if (process.argv[2] === '--job') {
   const [, , , id, cond] = process.argv;
   if (cond === 'layout') layoutChecks(id); else { measure(id, cond); process.stdout.write(JSON.stringify(rows)); }
@@ -71,10 +79,11 @@ if (process.argv[2] === '--job') {
 }
 const job = (id, cond) => new Promise(res => execFile(process.execPath, [__filename, '--job', id, cond], (e, out, err) => { if (e) { bad++; if (err) console.log(err); } res(out); }));
 (async () => {
-  const ids = Object.keys(SCENES), conds = ['clear', 'dark + fog', 'ideal RTK', 'weak RTK'];
+  const ids = Object.keys(SCENES), conds = ['clear', 'dark + fog', 'no survey', 'loops only', 'control only', 'ideal RTK', 'weak RTK'];
   for (const out of await Promise.all(ids.map(id => job(id, 'layout')))) process.stdout.write(out.split('\n').filter(l => /^(ok|FAIL) +(forest|park|city|office)/.test(l)).join('\n') + '\n');
   const runs = ids.flatMap(id => conds.filter(c => id !== 'office' ? c !== 'weak RTK' || id !== 'park' : !c.includes('RTK')).map(c => [id, c]));
-  const res = await Promise.all(runs.map(r => job(...r)));
+  const res = new Array(runs.length), workers = Math.max(1, require('os').cpus().length - 3); let next = 0;
+  await Promise.all(Array.from({ length: workers }, async () => { while (next < runs.length) { const i = next++; res[i] = await job(...runs[i]); } }));
   for (const r of res) { const i = r.indexOf('[['); if (i >= 0) rows.push(...JSON.parse(r.slice(i))); }
   check('every scene produced statistics', rows.length === runs.length * 4, rows.length + ' rows');
   console.log('\n' + [head, ...rows].map(r => r.map((c, i) => String(c).padEnd([8, 11, 9][i] || 17)).join(' ')).join('\n'));

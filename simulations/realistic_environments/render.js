@@ -411,6 +411,13 @@ float ph=instanceMatrix[3].x*.7+instanceMatrix[3].z*.5+position.x*.8;transformed
       if (this.rain && this.rain.visible) this.rain.position.set(this.camera.position.x, S.standY(this.camera.position.x, this.camera.position.z) - (time * 9 % 4), this.camera.position.z);
       this.sky.position.copy(this.camera.position);
     }
+    /* Survey targets: a pole with a checkered plate facing the route. */
+    setControl(list) {
+      if (this.targets) this.world.remove(this.targets); this.targets = new T.Group(); this.world.add(this.targets);
+      const K = this.targetKit || (this.targetKit = { pole: new T.MeshStandardMaterial({ color: 0xb03018, roughness: 0.5 }), plate: new T.MeshStandardMaterial({ roughness: 0.7, side: T.DoubleSide, map: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.fillRect(0, 0, 64, 64); g.fillRect(64, 64, 64, 64); }, true, false) }), g: new T.PlaneGeometry(0.3, 0.3) });
+      for (const c of list) { const p = this.S.pathAt(c.s), a = new T.Mesh(CYL, K.pole), b = new T.Mesh(K.g, K.plate); a.scale.set(0.014, 0.9, 0.014); a.position.set(c.x, c.y - 0.55, c.z); b.position.set(c.x, c.y, c.z); b.rotation.y = Math.atan2(p.x - c.x, p.z - c.z); a.castShadow = b.castShadow = true; this.targets.add(a, b); }
+      this.shadowsDirty = true;
+    }
     resize(w, h) { this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
     draw(frame) { if (this.shadowsDirty || frame % 3 === 0) { this.renderer.shadowMap.needsUpdate = true; this.shadowsDirty = false; } this.renderer.render(this.scene, this.camera); }
   }

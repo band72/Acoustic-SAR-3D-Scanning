@@ -19,6 +19,7 @@ Open [index.html](index.html) in a browser to choose one. The pages need an inte
 - The mapping step sees only noisy ranges and an imperfect rover position, never the true surface.
 - Fog, rain, darkness, temperature, humidity, glass and leaves affect each sensor differently.
 - Outdoors the rover uses **RTK + visual SLAM**. The simulator checks how much sky the antenna sees past trees and buildings. With a fix, position is good to 1.4 cm horizontally and 2.0 cm vertically. Without one, visual SLAM carries the position and weak RTK limits its drift. In darkness or thick fog the camera cannot track, so only the wheels help.
+- **Control points** are surveyed targets beside the route, 25 m apart by default. **Loop closure** matches places the rover drives past a second time. Together they correct the whole track afterwards, and every mapped point moves with it. The correction uses only noisy sightings, never the true error.
 - For comparison, choose **RTK, never lost** (best case) or **Weak RTK, no SLAM**. Indoors there is no satellite signal, so position drifts.
 
 ## Sensor models
@@ -34,6 +35,7 @@ Open [index.html](index.html) in a browser to choose one. The pages need an inte
 
 - Material reflectivity, leaf density and positioning errors are representative values chosen for this model. They are not measurements. They are at the top of `physics.js` and in each scene in `scenes.js`.
 - An RTK fix is assumed to need 35% of the sky, and takes 5 seconds to return. SLAM drift is 1% of distance, and wheel drift 3%. The forest results depend strongly on these values.
+- Control points are assumed to be surveyed to 1 cm and sighted to 1 cm. Placing targets that accurately in a forest needs a total station. Loop matches are assumed good to 3 cm and 0.1°, with no false matches.
 - SAR is modeled by its resolution and focusing loss. The pages do not form SAR images from raw radar signals.
 - Leaves are traced as porous volumes, and people and vehicles as simple shapes, so a point can sit slightly off the drawn surface.
 - Small decoration is drawn but not scanned: grass tufts, awnings, signs and everything outside the survey area.
@@ -46,7 +48,7 @@ node validate.js          # run the checks and print the statistics
 node validate.js --write  # also update simulated_results.csv
 ```
 
-This tests the physics against known values, compares the fast ray tracer with a brute-force one, and confirms that the rover's route is clear. It then averages five random seeds per scene, in clear conditions and in darkness with 25 m fog. The outdoor scenes are also run with the other positioning modes.
+This tests the physics against known values, compares the fast ray tracer with a brute-force one, and confirms that the rover's route is clear. It then averages five random seeds per scene over a full lap, which takes about two minutes. In `simulated_results.csv`, `clear` and `dark + fog` use control points and loop closure. `no survey`, `loops only` and `control only` show what each adds. `ideal RTK` and `weak RTK` are the comparison modes.
 
 ## Files
 

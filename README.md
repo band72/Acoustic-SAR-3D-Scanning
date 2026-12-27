@@ -4,12 +4,17 @@
 
 A complete open-source toolkit for sub-inch civil-engineering terrain surveying that replaces traditional LiDAR point clouds with continuous Neural Signed Distance Fields (SDF), fusing airborne acoustic sensing, 79 GHz mmWave SAR (TI AWR2243), and camera-guided edge locking — all running in real time on NVIDIA Jetson Orin Nano. For full governing equations, wave-physics modules, and 12 step-by-step worked numerical solutions, read the **[Master Technical Paper & Worked Problem-Solving Guide](paper/MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md)**.
 
+<a href="https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/realistic_environments/forest.html"><img src="docs/realistic-environments.webp" alt="Simulated survey rover scanning a forest, park, city street and office with points appearing on each surface" width="98%"></a>
+
+**Run the live simulation:** [Forest](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/realistic_environments/forest.html) · [Park](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/realistic_environments/park.html) · [City](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/realistic_environments/city.html) · [Office and warehouse](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/realistic_environments/office_warehouse.html). Each one starts scanning as soon as it opens.
+
 <img src="docs/acoustic-voxel-sim.gif" alt="3D Acoustic Simulation" width="98%">
 <img src="docs/Screenshot from 2026-12-05 10-44-24.png" alt="3D Acoustic Simulation" width="98%">
 <img src="docs/Screenshot from 2026-12-05 11-50-44.png" alt="3D Acoustic Simulation" width="98%">
 
 <img src="docs/ccet-gfb-3d-sim.gif" alt="CCET GFB 3D Simulation" width="98%">
 
+<a href="https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/realistic_environments/"><img src="docs/realistic-environments-main-page.jpg" alt="Main page of the realistic scanning simulations, with forest, park, city, and office and warehouse scenes to choose from" width="98%"></a>
 
 ## Project Status & Roadmap
 

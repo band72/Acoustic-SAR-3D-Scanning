@@ -235,14 +235,42 @@
    * Drift rates are fractions of distance travelled. Road benchmarks of stereo SLAM give about 0.7-1.15 %. */
   const FUSION = { minSky: 0.35, refixS: 5, slamDrift: 0.01, wheelDrift: 0.03, yawPerM: 0.0027 };
 
+  /* Survey adjustment. Control points are surveyed to 1 cm and sighted to 1 cm. A revisited place is matched
+   * to 3 cm and 0.1 degree. SLAM drift changes direction gradually, over about 30 m. */
+  const SURVEY = { step: 0.5, survey: 0.01, sight: 0.01, loopPos: 0.03, loopYaw: 0.1, turn: 30 };
+
+  /* Least squares on a chain: x[i+1]-x[i] ~ N(d, q[i]), x[i] ~ N(z, r) and x[j]-x[i] ~ N(z, r).
+   * Solved by conjugate gradients. Here x is the correction to the SLAM track. */
+  function solveTrack(n, q, abs, rel) {
+    const D = new Float64Array(n), E = new Float64Array(n), b = new Float64Array(n), x = new Float64Array(n);
+    for (let i = 0; i + 1 < n; i++) { const w = 1 / q[i]; D[i] += w; D[i + 1] += w; E[i] = w; }
+    for (const [i, z, r] of abs) { D[i] += 1 / r; b[i] += z / r; }
+    for (const [i, j, z, r] of rel) { D[i] += 1 / r; D[j] += 1 / r; b[j] += z / r; b[i] -= z / r; }
+    const mul = (v, o) => { for (let i = 0; i < n; i++) o[i] = D[i] * v[i] - (i ? E[i - 1] * v[i - 1] : 0) - (i + 1 < n ? E[i] * v[i + 1] : 0); for (const [i, j, , r] of rel) { o[i] -= v[j] / r; o[j] -= v[i] / r; } };
+    // Precondition with the exact solution of the chain without the loop links
+    const c = new Float64Array(n), m = new Float64Array(n);
+    for (let i = 0; i < n; i++) { m[i] = D[i] - (i ? E[i - 1] * c[i - 1] : 0); c[i] = E[i] / m[i]; }
+    const pre = (v, o) => { for (let i = 0; i < n; i++) o[i] = (v[i] + (i ? E[i - 1] * o[i - 1] : 0)) / m[i]; for (let i = n - 2; i >= 0; i--) o[i] += c[i] * o[i + 1]; };
+    const r = b.slice(), z = new Float64Array(n), p = new Float64Array(n), Ap = new Float64Array(n);
+    pre(r, z); p.set(z); let rz = 0, r0; for (let i = 0; i < n; i++) rz += r[i] * z[i]; r0 = rz;
+    for (let k = 0; k < 400 && rz > 1e-18 * r0 && rz > 0; k++) {
+      mul(p, Ap); let pa = 0; for (let i = 0; i < n; i++) pa += p[i] * Ap[i];
+      const al = rz / pa; let rn = 0; for (let i = 0; i < n; i++) { x[i] += al * p[i]; r[i] -= al * Ap[i]; }
+      pre(r, z); for (let i = 0; i < n; i++) rn += r[i] * z[i]; const be = rn / rz; rz = rn; for (let i = 0; i < n; i++) p[i] = z[i] + be * p[i];
+    }
+    return x;
+  }
+
   class Simulator {
     constructor(scene, seed = 1) {
       this.scene = scene; this.world = new World(scene); this.seed = seed;
       this.env = Object.assign({ tempC: 20, rh: 50, visM: 20000, rain: 0, light: 1 }, scene.env);
-      this.cfg = { apertureM: 1, motionMm: 0.2, speed: 1.2, positioning: scene.gnss.drift ? 'site' : 'vslam', multiview: true, on: { lidar: true, radar: true, acoustic: true, camera: true } };
+      this.cfg = { apertureM: 1, motionMm: 0.2, speed: 1.2, positioning: scene.gnss.drift ? 'site' : 'vslam', multiview: true, control: 25, loops: true, on: { lidar: true, radar: true, acoustic: true, camera: true } };
       this.reset();
     }
     /* Indoors there is no satellite signal, so RTK is never available there. */
+    /* Adjusted mode: SLAM corrected by control points or loop closure. */
+    get adjusted() { return this.cfg.positioning !== 'rtk' && (this.cfg.positioning === 'vslam' || !!this.scene.gnss.drift) && (this.cfg.control > 0 || this.cfg.loops); }
     get gnss() { return this.cfg.positioning !== 'site' && !this.scene.gnss.drift ? RTK_FIXED : this.scene.gnss; }
     reset() {
       this.rng = makeRng(this.seed); this.time = 0; this.s = 0; this.pingClock = 0;
@@ -254,9 +282,96 @@
       this.fixed = true; this.refix = 0; this.fixTime = 0; this.gap = 0; this.maxGap = 0; this.weak = null;
       this.tempErr = this.rng.normal() * 0.5;
       this.stats = {};
-      for (const k in SENSORS) this.stats[k] = { shots: 0, n: 0, sr: 0, sr2: 0, e2: 0, h: new Uint32Array(400), dyn: 0, ghost: 0 };
+      for (const k in SENSORS) this.stats[k] = { shots: 0, n: 0, sr: 0, sr2: 0, e2: 0, near2: 0, near: 0, h: new Uint32Array(400), dyn: 0, ghost: 0 };
       this.scene.resetMovers();
       this.pose = this.scene.pathAt(0);
+      this.log = null; this.scans = []; this.loopCount = 0; this.placeControl(); this.startTrack();
+    }
+    /* Put a target beside the route every so many metres, where the rover has a clear view of it. */
+    placeControl() {
+      const S = this.scene, gap = this.cfg.control; this.control = [];
+      if (!gap || !this.adjusted) return;
+      const n = Math.max(1, Math.round(S.length / gap)), rng = makeRng(this.seed + 900);
+      for (let i = 0; i < n; i++) for (const off of [1.6, -1.6, 1.2, -1.2, 2.2, -2.2]) {
+        const s = i * S.length / n, p = S.pathAt(s), x = p.x - Math.sin(p.yaw) * off, z = p.z + Math.cos(p.yaw) * off, y = S.standY(x, z) + 1, o = [p.x, p.y + 1.2, p.z];
+        const d = [x - o[0], y - o[1], z - o[2]], l = Math.hypot(...d), T = this.world.trace(o, d.map(v => v / l), l + 0.25);
+        if (T.solid || T.glass || leafPath(T.leaves, l) > 0.1) continue;
+        this.control.push({ s, x, y, z, e: [rng.normal() * SURVEY.survey, rng.normal() * SURVEY.survey, rng.normal() * SURVEY.survey] }); break;
+      }
+    }
+    startTrack() {
+      if (!this.adjusted) { this.track = null; return; }
+      const r = this.rng, e = this.err, g = this.scene.gnss;
+      if (g.drift) { e.x = r.normal() * 0.014; e.y = r.normal() * 0.02; e.z = r.normal() * 0.014; e.yaw = r.normal() * 0.15 * DEG; } // set up on a known start
+      this.track = { o: [e.x, e.y, e.z, e.yaw], c: [0, 0, 0, 0], w: [r.normal(), r.normal(), r.normal(), r.normal()], nodes: [], abs: [[], [], [], []], rel: [[], [], [], []], q: [[], [], [], []], corr: null, seen: 0,
+        rtk: [e.x, e.y, e.z, e.yaw], weak: [g.h, g.v, g.h].map(v => (v || 0) * r.normal()) };
+      this.addNode();
+    }
+    addNode() {
+      const t = this.track, k = t.nodes.length, r = this.rng, g = this.scene.gnss, o = t.o, d2 = DEG * DEG;
+      t.nodes.push({ s: this.s, see: this.canSee });
+      if (k) { // expected drift variance over this step, from the known drift rates
+        const rate = this.canSee ? FUSION.slamDrift : FUSION.wheelDrift, L = 2 * SURVEY.turn * SURVEY.step, blind = this.canSee ? 1 : 9;
+        const v = g.drift ? [g.drift ** 2 * SURVEY.step * blind, 0.09 * g.drift ** 2 * SURVEY.step * blind] : [(0.7 * rate) ** 2 * L, (0.5 * rate) ** 2 * L];
+        t.q[0].push(v[0]); t.q[1].push(v[1]); t.q[2].push(v[0]); t.q[3].push(g.drift ? (0.1 * g.yaw) ** 2 * SURVEY.step * d2 : FUSION.yawPerM ** 2 * L * d2);
+      } else [0.014, 0.02, 0.014, 0.15 * DEG].forEach((sd, a) => t.abs[a].push([0, 0, sd * sd])); // starts on a good fix
+      if (!g.drift && k) { // RTK errors change slowly, so neighbouring readings are not independent
+        const n = 2 * 20 * this.cfg.speed / SURVEY.step, sd = this.fixed ? [0.014, 0.02, 0.014] : [g.h, g.v, g.h], e = this.fixed ? t.rtk : t.weak;
+        for (let a = 0; a < 3; a++) t.abs[a].push([k, o[a] - e[a], sd[a] * sd[a] * n]);
+        if (this.fixed) t.abs[3].push([k, o[3] - t.rtk[3], (0.15 * DEG) ** 2 * n]);
+      }
+      const L = this.scene.length, here = this.s % L;
+      for (const c of this.control) {
+        const d = Math.abs(here - c.s), lap = Math.floor((this.s + SURVEY.step) / L);
+        if (Math.min(d, L - d) > SURVEY.step * 0.5 + 1e-6 || c.lap === lap) continue;
+        c.lap = lap; t.seen++; const sd2 = SURVEY.survey ** 2 + SURVEY.sight ** 2;
+        const n = c.e.map(v => v + r.normal() * SURVEY.sight);
+        for (let a = 0; a < 3; a++) t.abs[a].push([k, o[a] - n[a], sd2]);
+        // Two control points also fix the heading of the track between them
+        if (t.last && this.s - t.last.s > 5) { const len = this.s - t.last.s, sd = Math.SQRT2 * Math.sqrt(sd2) / Math.min(len, 40), m = Math.round((k + t.last.k) / 2); t.abs[3].push([m, (t.mean[1] ? t.mean[0] / t.mean[1] : o[3]) + r.normal() * sd, sd * sd]); }
+        t.last = { s: this.s, k }; t.mean = [0, 0];
+      }
+      if (t.mean) { t.mean[0] += o[3]; t.mean[1]++; }
+      if (this.cfg.loops && this.s > L + 0.5 && k % 4 === 0 && this.canSee) {
+        const j = Math.round((this.s - L) / SURVEY.step), a = t.nodes[j];
+        if (a && a.see && a.o) { this.loopCount++; for (let i = 0; i < 4; i++) { const sd = i === 3 ? SURVEY.loopYaw * DEG : SURVEY.loopPos; t.rel[i].push([j, k, o[i] - a.o[i] + r.normal() * sd, sd * sd]); } }
+      }
+      t.nodes[k].o = o.slice();
+    }
+    stepTrack(dt) {
+      const t = this.track, r = this.rng, g = this.scene.gnss, ds = this.cfg.speed * dt;
+      if (g.drift) { const q = g.drift * Math.sqrt(ds) * (this.canSee ? 1 : 3); t.o[0] += r.normal() * q; t.o[2] += r.normal() * q; t.o[1] += r.normal() * q * 0.3; t.o[3] += r.normal() * g.yaw * DEG * Math.sqrt(ds) * 0.1; }
+      else {
+        if (this.skyAt(this.s) < FUSION.minSky) this.refix = FUSION.refixS; else this.refix = Math.max(0, this.refix - dt);
+        this.fixed = this.refix <= 0; if (this.fixed) { this.fixTime += dt; this.gap = 0; } else { this.gap += ds; this.maxGap = Math.max(this.maxGap, this.gap); }
+        const m = Math.exp(-ds / SURVEY.turn), h = Math.sqrt(1 - m * m), rate = this.canSee ? FUSION.slamDrift : FUSION.wheelDrift, sc = [0.7 * rate, 0.5 * rate, 0.7 * rate, FUSION.yawPerM * DEG];
+        for (let i = 0; i < 4; i++) { t.w[i] = m * t.w[i] + h * r.normal(); t.o[i] += t.w[i] * sc[i] * ds; }
+        const a = Math.exp(-dt / 20), b = Math.sqrt(1 - a * a);
+        [0.014, 0.02, 0.014, 0.15 * DEG].forEach((sd, i) => { t.rtk[i] = a * t.rtk[i] + b * sd * r.normal(); }); [g.h, g.v, g.h].forEach((sd, i) => { t.weak[i] = a * t.weak[i] + b * sd * r.normal(); });
+      }
+      if (this.s >= t.nodes.length * SURVEY.step) this.addNode();
+      const e = this.err; e.x = t.o[0] - t.c[0]; e.y = t.o[1] - t.c[1]; e.z = t.o[2] - t.c[2]; e.yaw = t.o[3] - t.c[3];
+    }
+    /* Solve for the whole track, then move every logged point to match. Statistics are rebuilt. */
+    adjust() {
+      const t = this.track; if (!t || t.nodes.length < 3) return false;
+      const n = t.nodes.length; t.corr = [0, 1, 2, 3].map(a => solveTrack(n, t.q[a], t.abs[a], t.rel[a])); t.c = t.corr.map(c => c[n - 1]);
+      for (const s of this.scans) { const i = Math.min(n - 1, Math.floor(s.k)), f = Math.min(1, s.k - i), j = Math.min(n - 1, i + 1); s.r = s.o.map((v, a) => v - (t.corr[a][i] * (1 - f) + t.corr[a][j] * f)); s.cos = Math.cos(s.yaw + s.r[3]); s.sin = Math.sin(s.yaw + s.r[3]); }
+      for (const k in this.stats) { const q = this.stats[k]; q.e2 = q.near2 = q.near = 0; q.h.fill(0); }
+      const keys = Object.keys(SENSORS), out = [0, 0, 0, 0];
+      for (let i = 0; i < this.log.n; i++) { this.pointAt(i, out); const d = this.log.d, q = i * 8; this.tally(this.stats[keys[d[q + 1]]], out[3], Math.hypot(d[q + 5], d[q + 6], d[q + 7])); }
+      return true;
+    }
+    tally(st, e, R) { st.e2 += e * e; st.h[Math.min(399, Math.floor(e / 0.01))]++; if (R <= 10) { st.near2 += e * e; st.near++; } }
+    pointAt(i, out) {
+      const d = this.log.d, q = i * 8, s = this.scans[d[q]], a = d[q + 2], b = d[q + 3], c = d[q + 4], r = s.r;
+      const x = s.x + r[0] + s.cos * a - s.sin * c, y = s.y + r[1] + b, z = s.z + r[2] + s.sin * a + s.cos * c;
+      out[0] = x; out[1] = y; out[2] = z; out[3] = Math.hypot(x - s.x - d[q + 5], y - s.y - d[q + 6], z - s.z - d[q + 7]); return out;
+    }
+    remember(key, az, el, R, tr, o) {
+      if (!this.log) this.log = { n: 0, d: new Float32Array(8 * 65536) };
+      const L = this.log; if (L.n * 8 >= L.d.length) { const d = new Float32Array(L.d.length * 2); d.set(L.d); L.d = d; }
+      const c = Math.cos(el); L.d.set([this.scans.length - 1, Object.keys(SENSORS).indexOf(key), R * c * Math.cos(az), R * Math.sin(el), R * c * Math.sin(az), tr[0] - o[0], tr[1] - o[1], tr[2] - o[2]], L.n * 8); return L.n++;
     }
     /* Share of the sky above 15 degrees that the antenna sees at distance s along the route. */
     skyAt(s) {
@@ -294,6 +409,7 @@
       const ds = this.cfg.speed * dt, p = this.gnss, r = this.rng, e = this.err;
       this.s += ds; this.time += dt;
       this.pose = this.scene.pathAt(this.s);
+      if (this.track) { this.stepTrack(dt); return; }
       if (this.cfg.positioning === 'vslam' && !p.drift) { this.updateFix(dt); if (!this.fixed) return; }
       if (p.drift) { // no satellites: position error grows as a random walk
         const q = p.drift * Math.sqrt(ds);
@@ -320,15 +436,16 @@
       const y = this.pose.yaw + this.err.yaw + az, c = Math.cos(el);
       const x = o[0] + this.err.x + Math.cos(y) * c * R, yy = o[1] + this.err.y + Math.sin(el) * R, z = o[2] + this.err.z + Math.sin(y) * c * R;
       const e = Math.hypot(x - tr[0], yy - tr[1], z - tr[2]), dr = R - hit.t;
-      st.n++; st.sr += dr; st.sr2 += dr * dr; st.e2 += e * e;
-      st.h[Math.min(399, Math.floor(e / 0.01))]++;
-      out.push({ s: key, x, y: yy, z, tx: tr[0], ty: tr[1], tz: tr[2], e, dr, R: hit.t, snr, mat: hit.mat, t: this.time });
+      st.n++; st.sr += dr; st.sr2 += dr * dr; this.tally(st, e, hit.t);
+      const i = this.track ? this.remember(key, az, el, R, tr, o) : -1;
+      out.push({ i, s: key, x, y: yy, z, tx: tr[0], ty: tr[1], tz: tr[2], e, dr, R: hit.t, snr, mat: hit.mat, t: this.time });
     }
     radial(hit, d) {
       const m = hit.obj && hit.obj.mover;
       return m ? m.vx * d[0] + m.vz * d[2] : 0;
     }
     scan(dt) {
+      if (this.track) this.scans.push({ k: this.s / SURVEY.step, x: this.pose.x, y: this.pose.y + 1.2, z: this.pose.z, yaw: this.pose.yaw, o: this.track.o.slice(), r: null });
       const out = [], o = [this.pose.x, this.pose.y + 1.2, this.pose.z], c = this.cfg, r = this.rng;
       if (c.on.lidar) for (let i = 0; i < 420; i++) this.lidar(o, r() * 2 * Math.PI, r.range(-25, 25) * DEG, out);
       if (c.on.camera) for (let i = 0; i < 150; i++) this.camera(o, r.range(-45, 45) * DEG, r.range(-30, 25) * DEG, out);
@@ -437,12 +554,12 @@
         let c = 0, p95 = NaN;
         for (let i = 0; i < 400 && s.n; i++) { c += s.h[i]; if (c >= 0.95 * s.n) { p95 = (i + 1) * 0.01; break; } }
         res[k] = { shots: s.shots, points: s.n, detect: s.shots ? (s.n + s.dyn) / s.shots : 0, bias: s.sr / s.n,
-          rangeRmse: Math.sqrt(s.sr2 / s.n), rmse: Math.sqrt(s.e2 / s.n), p95, moving: s.dyn, ghost: s.ghost };
+          rangeRmse: Math.sqrt(s.sr2 / s.n), rmse: Math.sqrt(s.e2 / s.n), near: Math.sqrt(s.near2 / s.near), p95, moving: s.dyn, ghost: s.ghost };
       }
       return res;
     }
   }
 
-  const api = { RTK_FIXED, FUSION, makeRng, MATERIALS, SENSORS, speedOfSound, isoAbsorption, radarAirLoss, opticalExtinction, radarFoliageLoss, World, Simulator, LAMBDA, hitShape };
+  const api = { SURVEY, solveTrack, RTK_FIXED, FUSION, makeRng, MATERIALS, SENSORS, speedOfSound, isoAbsorption, radarAirLoss, opticalExtinction, radarFoliageLoss, World, Simulator, LAMBDA, hitShape };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SimPhysics = api;
 })(typeof window !== 'undefined' ? window : globalThis);

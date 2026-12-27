@@ -2,7 +2,7 @@
 
 **3D Civil Surveying via Acoustic SAR, mmWave Radar, and Neural Signed Distance Fields**
 
-A complete open-source toolkit for sub-inch civil-engineering terrain surveying that replaces traditional LiDAR point clouds with continuous Neural Signed Distance Fields (SDF), fusing airborne acoustic sensing, 79 GHz mmWave SAR (TI AWR2243), and camera-guided edge locking — all running in real time on NVIDIA Jetson Orin Nano. For full governing equations, wave-physics modules, and 12 step-by-step worked numerical solutions, read the **[Master Technical Paper & Worked Problem-Solving Guide](paper/MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md)**.
+A complete source-available toolkit for sub-inch civil-engineering terrain surveying that replaces traditional LiDAR point clouds with continuous Neural Signed Distance Fields (SDF), fusing airborne acoustic sensing, 79 GHz mmWave SAR (TI AWR2243), and camera-guided edge locking — all running in real time on NVIDIA Jetson Orin Nano. For full governing equations, wave-physics modules, and 12 step-by-step worked numerical solutions, read the **[Master Technical Paper & Worked Problem-Solving Guide](paper/MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md)**.
 
 <a href="https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/realistic_environments/forest.html"><img src="docs/realistic-environments.webp" alt="Simulated survey rover scanning a forest, park, city street and office with points appearing on each surface" width="98%"></a>
 
@@ -53,7 +53,6 @@ Current versions, all on the **[project website](https://band72.github.io/Acoust
 
 | Folder | Contents |
 |---|---|
-| [`radar_sar_suite/`](radar_sar_suite/) | **Radar SAR Suite**: turns a slider scan from an AWR2243 radar into a focused image and compares it with surveyed points. Runs on your computer and opens in your browser: `python -m radar_sar_suite`. Tested on simulated recordings only |
 | [`code/python/`](code/python/) | Command-line tools, field display and radar capture reader |
 | [`simulations/`](simulations/) | Browser simulators and radar setup scripts |
 | [`paper/`](paper/README.md) | Papers, worked solutions and hardware guides |
@@ -139,7 +138,7 @@ python code/python/radar_range.py bench_50ft.bin --distance-ft 50 --plot bench_5
 4. The radar adds a small constant delay. Measure it at one distance, then subtract it at the others with `--offset-mm`.
 5. To compare with the simulator, add `--scene park --checkpoints simulations/realistic_environments/measured_checkpoints.csv`.
 
-Run the tests with `python -m pytest code/python` and `python -m pytest radar_sar_suite/tests`.
+Run the tests with `python -m pytest code/python`.
 
 ## Dependencies
 
@@ -157,4 +156,7 @@ pip install -r requirements.txt
 
 ## License
 
-This repository—including all code, simulators, configuration scripts, research papers, workbooks, and documentation—is licensed under the **MIT License**. See [`LICENSE`](LICENSE) for full terms.
+- **Code and simulators:** [MIT License with the Commons Clause](LICENSE). You may use, change and share them for free, including inside a company. You may not sell them, or sell a product or service whose value comes mainly from them.
+- **Papers, workbooks and notes in `paper/`:** [CC BY-NC-ND 4.0](paper/LICENSE.md). You may share them with credit, for non-commercial purposes, without changes.
+
+Material by others, such as the Texas Instruments guides, keeps its owner's terms. Earlier versions stay under the terms they were released with.

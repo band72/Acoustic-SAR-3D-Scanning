@@ -1,6 +1,6 @@
 # Project Roadmap: Recommendations, To-Do Chart & Milestones
 
-**Status, 2026-12-25:** simulation and theory stage. The repository contains no measured sensor data yet, so accuracy figures elsewhere in it are design targets or simulation outputs.
+**Status, 2026-12-27:** simulation and theory stage. The repository contains no measured sensor data yet, so accuracy figures elsewhere in it are design targets or simulation outputs.
 
 **Main recommendation:** stop adding simulators for now. Repair the benchmark, correct the link budget, then measure one corner reflector with the radar. That gives the paper its first real result.
 
@@ -21,7 +21,7 @@ flowchart LR
 
 | Milestone | Done when | Target date | Status |
 |---|---|---|---|
-| **M0** Repo runs cleanly | Every CLI mode runs from a fresh install, checked by CI | _set_ | ☐ Not started |
+| **M0** Repo runs cleanly | Every CLI mode runs from a fresh install, checked by CI | _set_ | ◐ In progress |
 | **M1** Theory corrected | Link budget and worked problems pass unit tests | _set_ | ☐ Not started |
 | **M2** Honest simulation benchmark | The model reconstructs terrain it has no prior knowledge of | _set_ | ☐ Not started |
 | **M3** Static bench data | Reflector range error reported at 3 or more distances, raw data archived | _set_ | ☐ Not started |

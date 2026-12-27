@@ -18,7 +18,20 @@ A complete open-source toolkit for sub-inch civil-engineering terrain surveying 
 
 ## Project Status & Roadmap
 
-This project is at the simulation and theory stage; measured data and results are still to come. See the **[roadmap, to-do chart and milestones](ROADMAP.md)**.
+**Current stage: simulation and theory.** This repository contains no real sensor measurements yet, so every accuracy figure in this repository is a design target or a simulation result.
+
+| Milestone | What it delivers | Tasks done | Status |
+|---|---|:---:|---|
+| **Realistic simulations** | Forest, park, city, and office and warehouse scenes, with a results table ready for real test data | – | ✅ Done |
+| **M0** Software runs cleanly | Every command-line mode runs from a fresh install, checked automatically | 2 of 6 | 🟡 In progress |
+| **M1** Theory corrected | Signal-strength calculations and worked problems pass tests | 0 of 6 | ⚪ Not started |
+| **M2** Fair simulation benchmark | The model reconstructs terrain it has not seen before | 0 of 4 | ⚪ Not started |
+| **M3** Bench tests | First real radar range errors, at three or more distances | 0 of 5 | ⚪ Not started |
+| **M4** Moving radar scan | Image sharpness measured and compared with theory | 0 of 3 | ⚪ Not started |
+| **M5** Field survey | Real error against points surveyed with a total station | 0 of 3 | ⚪ Not started |
+| **M6** Data and results published | Every reported number traces to a data file and a script | 0 of 5 | ⚪ Not started |
+
+Last updated: December 27, 2026. See the **[roadmap](ROADMAP.md)** for the full to-do list.
 
 ## Interactive Simulations (`simulations/`)
 

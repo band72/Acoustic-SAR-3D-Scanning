@@ -560,6 +560,6 @@
     }
   }
 
-  const api = { SURVEY, solveTrack, RTK_FIXED, FUSION, makeRng, MATERIALS, SENSORS, speedOfSound, isoAbsorption, radarAirLoss, opticalExtinction, radarFoliageLoss, World, Simulator, LAMBDA, hitShape };
+  const api = { SURVEY, solveTrack, leafEvent, RTK_FIXED, FUSION, makeRng, MATERIALS, SENSORS, speedOfSound, isoAbsorption, radarAirLoss, opticalExtinction, radarFoliageLoss, World, Simulator, LAMBDA, hitShape };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SimPhysics = api;
 })(typeof window !== 'undefined' ? window : globalThis);

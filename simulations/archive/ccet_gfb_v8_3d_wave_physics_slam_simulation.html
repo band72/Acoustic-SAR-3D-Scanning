@@ -198,7 +198,7 @@
 
         <h3 class="text-sm font-semibold text-sky-300 pt-1">1. Step-Wise Eikonal Ray Refraction &amp; Group-Delay Integration</h3>
         <p class="text-xs text-slate-300">
-          In inhomogeneous indoor air containing localized thermal plumes, local acoustic phase speed varies spatially as $c(\mathbf{x}) = 331.3\sqrt{1 + T(\mathbf{x})/273.15}$, where $T(\mathbf{x}) = T_0 + \Delta T_{\text{plume}} \exp(-\|\mathbf{x}-\mathbf{x}_p\|^2 / R_p^2)$. Each ray advances in sub-steps $\Delta s = 0.30\,\text{m}$ governed by:
+          In inhomogeneous indoor air containing localized thermal plumes, local acoustic phase speed varies spatially as c(<b>x</b>) = 331.3√(1 + T(<b>x</b>)/273.15), where T(<b>x</b>) = T<sub>0</sub> + ΔT<sub>plume</sub> exp(−‖<b>x</b> − <b>x</b><sub>p</sub>‖<sup>2</sup> / R<sub>p</sub><sup>2</sup>). Each ray advances in sub-steps Δs = 0.30 m governed by:
         </p>
         <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-4 py-2.5 mono text-xs text-amber-200">
           d<b>u</b>/ds = &minus;(1 / c(<b>x</b>)) [ &nabla;c(<b>x</b>) &minus; (&nabla;c(<b>x</b>) &middot; <b>u</b>) <b>u</b> ], &nbsp;&nbsp; &tau;<sub>TOF</sub> = &int; ds / c(<b>x</b>(s))
@@ -206,7 +206,7 @@
 
         <h3 class="text-sm font-semibold text-sky-300 pt-1">2. Unified Link-Budget &amp; ISO 9613-1 Atmospheric Attenuation</h3>
         <p class="text-xs text-slate-300">
-          Every ray step and echo arrival integrates frequency- and relative-humidity-dependent molecular relaxation absorption $\alpha_{\text{air}}(f_c, \text{RH}, T)$ in dB/m alongside geometric spreading and tunable energy loss:
+          Every ray step and echo arrival integrates frequency- and relative-humidity-dependent molecular relaxation absorption α<sub>air</sub>(f<sub>c</sub>, RH, T) in dB/m alongside geometric spreading and tunable energy loss:
         </p>
         <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-4 py-2.5 mono text-xs text-emerald-200">
           I(s + &Delta;s) = I(s) &middot; 10<sup>&minus;&alpha;<sub>air</sub>(f<sub>c</sub>, RH, T) &Delta;s / 10</sup> &middot; (s / (s + &Delta;s))<sup>1.15</sup>
@@ -2934,19 +2934,19 @@
         'Prior visuo-acoustic room-scale SLAM prototypes decoupled link-budget telemetry from geometric ray tracing, relying on straight-line Euclidean ray casts with post-hoc range offsets and scalar reflection multipliers. In CCET-GFB v8, we unify step-wise Eikonal acoustic ray refraction, ISO 9613-1 atmospheric absorption, energy-conserving boundary partitioning, 3D voxel energy decay, and spatial Gaussian splat persistence with interactive sensor modes, bistatic relay time-of-flight (TOF) arrivals, and matched-filter A-scope telemetry.',
         '',
         '## 1. Step-Wise Eikonal Ray Refraction & Group-Delay Integration',
-        'In inhomogeneous indoor air containing localized thermal plumes, local acoustic phase speed varies spatially as $c(\\mathbf{x}) = 331.3\\sqrt{1 + T(\\mathbf{x})/273.15}$, where $T(\\mathbf{x}) = T_0 + \\Delta T_{\\text{plume}} \\exp(-\\|\\mathbf{x}-\\mathbf{x}_p\\|^2 / R_p^2)$. Each ray advances in sub-steps $\\Delta s = 0.30\\,\\text{m}$ governed by:',
-        '$$\\frac{d\\mathbf{u}}{ds} = -\\frac{1}{c(\\mathbf{x})}\\left[\\nabla c(\\mathbf{x}) - (\\nabla c(\\mathbf{x})\\cdot\\mathbf{u})\\mathbf{u}\\right], \\qquad \\tau_{\\text{TOF}} = \\int \\frac{ds}{c(\\mathbf{x}(s))}$$',
+        'In inhomogeneous indoor air containing localized thermal plumes, local acoustic phase speed varies spatially as c(**x**) = 331.3√(1 + T(**x**)/273.15), where T(**x**) = T<sub>0</sub> + ΔT<sub>plume</sub> exp(−‖**x** − **x**<sub>p</sub>‖<sup>2</sup> / R<sub>p</sub><sup>2</sup>). Each ray advances in sub-steps Δs = 0.30 m governed by:',
+        '> d**u** / ds = −(1 / c(**x**)) [∇c(**x**) − (∇c(**x**) · **u**)**u**]; τ<sub>TOF</sub> = ∫ (ds / c(**x**(s)))',
         '',
         '## 2. Unified Link-Budget & ISO 9613-1 Atmospheric Attenuation',
-        'Every ray step and echo arrival shares the exact same physical transmission loss model: spherical spreading combined with frequency- and relative-humidity-dependent molecular relaxation absorption $\\alpha_{\\text{air}}(f_c, \\text{RH}, T)$ in dB/m:',
-        '$$I(s + \\Delta s) = I(s) \\cdot 10^{-\\alpha_{\\text{air}}(f_c, \\text{RH}, T)\\Delta s / 10} \\cdot \\left(\\frac{s}{s + \\Delta s}\\right)^{1.15}$$',
+        'Every ray step and echo arrival shares the exact same physical transmission loss model: spherical spreading combined with frequency- and relative-humidity-dependent molecular relaxation absorption α<sub>air</sub>(f<sub>c</sub>, RH, T) in dB/m:',
+        '> I(s + Δs) = I(s) · 10<sup>−α<sub>air</sub>(f<sub>c</sub>,RH,T)Δs / 10</sup> · (s / (s + Δs))<sup>1.15</sup>',
         '',
         '## 3. Energy-Conserving Boundary Partitioning & Multi-Lobe Diffuse Scatter',
         'At every wall, glass, drywall, or curtain intersection, incident acoustic intensity is strictly conserved across four physical channels:',
-        '$$\\alpha_{\\text{eff}} + \\tau_{\\text{LF}} + \\rho_{\\text{spec}} + \\rho_{\\text{diff}} = 1, \\qquad \\rho_{\\text{spec}} = (1 - \\alpha_{\\text{eff}} - \\tau_{\\text{LF}})(1 - s), \\qquad \\rho_{\\text{diff}} = (1 - \\alpha_{\\text{eff}} - \\tau_{\\text{LF}}) s$$',
+        '> α<sub>eff</sub> + τ<sub>LF</sub> + ρ<sub>spec</sub> + ρ<sub>diff</sub> = 1; ρ<sub>spec</sub> = (1 − α<sub>eff</sub> − τ<sub>LF</sub>)(1 − s); ρ<sub>diff</sub> = (1 − α<sub>eff</sub> − τ<sub>LF</sub>) s',
         '',
         '## 4. Eyring-Sabine Voxel Reverberation & True TOF Bistatic A-Scope',
-        'Voxel energy persistence is governed directly by the room Eyring reverberation decay constant $\\text{RT}_{60} = 0.161 V / [-S \\ln(1 - \\bar{\\alpha})]$, linking 3D voxel energy decay directly to room volume $V$, surface area $S$, and mean absorption $\\bar{\\alpha}$. Bistatic arrivals integrate curved-ray TOF across both Transmitter-to-Scatterer and Scatterer-to-Relay paths.'
+        'Voxel energy persistence is governed directly by the room Eyring reverberation decay constant RT<sub>60</sub> = 0.161 V / [−S ln(1 − ᾱ)], linking 3D voxel energy decay directly to room volume V, surface area S, and mean absorption ᾱ. Bistatic arrivals integrate curved-ray TOF across both Transmitter-to-Scatterer and Scatterer-to-Relay paths.'
       ].join('\n');
       const blob = new Blob([mdText], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);

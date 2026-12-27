@@ -96,7 +96,7 @@
     const realRow = (m, v) => m ? `<tr class="real"><td>Real</td><td>${m.points.toLocaleString('en')}</td><td>–</td><td>${versus(m.rangeRmse, v.rangeRmse, cm)}</td><td>${versus(m.rmse, v.rmse, cm)}</td><td>${versus(m.p95, v.p95, p95)}</td><td>${versus(m.near, v.near, cm)}</td><td>–</td></tr>` : '<tr class="real none"><td>Real</td><td colspan="7">not measured yet</td></tr>';
     function table() { const r = sim.summary(); $('#data').innerHTML = `<table><caption>Simulated error after ${sim.time.toFixed(0)} s and ${sim.s.toFixed(0)} m, with real test results below each sensor</caption><thead><tr><th>Sensor</th><th>Points</th><th>Returns</th><th>Range error</th><th>Position error</th><th>95% within</th><th>Error up to 10 m</th><th>Ghosts</th></tr></thead><tbody>${Object.entries(r).map(([k, v]) => `<tr><td>${P.SENSORS[k].name}, simulated</td><td>${v.points.toLocaleString('en')}</td><td>${v.shots ? (v.detect * 100).toFixed(0) + '%' : '–'}</td><td>${cm(v.rangeRmse)}</td><td>${cm(v.rmse)}</td><td>${p95(v.p95)}</td><td>${cm(v.near)}</td><td>${v.ghost.toLocaleString('en')}</td></tr>${realRow(real[k], v)}`).join('')}</tbody></table>`; }
 
-    const resize = () => view.resize(innerWidth, innerHeight); addEventListener('resize', resize); resize();
+    const resize = () => { if (innerWidth && innerHeight) view.resize(innerWidth, innerHeight); }; addEventListener('resize', resize); resize();
     const step = dt => { const s0 = sim.s; sim.stepPose(dt); S.stepMovers(dt, sim.pose); st.moved += sim.s - s0; push(sim.scan(dt)); };
     const look = new T.Vector3(), want = new T.Vector3(), aim = new T.Vector3(); let yawS = sim.pose.yaw;
     function moveCamera(dt) {

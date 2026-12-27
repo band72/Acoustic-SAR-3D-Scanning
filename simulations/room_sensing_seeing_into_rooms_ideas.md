@@ -18,8 +18,8 @@ The v4 simulation brings together a wide set of spatial and acoustic capabilitie
 Reviewing these modules from a wave-physics and human-factors perspective highlights five areas where coupling can be made stronger:
 
 1. **Bistatic Relay Node (`RELAY_NODE`):** Currently, the relay deposits a local voxel sample at `(12.2, 1.2, -6.0)` when within `maxRange`, rather than computing a true two-leg bistatic path (`Rover Tx -> Partition/Target -> Relay Rx`) and bistatic time-of-flight:
-   $$ToF_{\text{bi}} = \frac{\|\mathbf{p}_{\text{Tx}} - \mathbf{p}_{\text{hit}}\| + \|\mathbf{p}_{\text{hit}} - \mathbf{p}_{\text{Rx}}\|}{c_0}$$
-2. **Sub-2 kHz Through-Wall Penetration:** Low-frequency penetration currently displays static rings near interior partitions instead of modeling material-dependent low-frequency transmission loss ($TL_{\text{LF}}$) across `curtain`, `drywall`, `glass`, and `concrete`, or propagating attenuated rays to detect occupants behind lightweight partitions.
+   > ToF<sub>bi</sub> = (‖**p**<sub>Tx</sub> − **p**<sub>hit</sub>‖ + ‖**p**<sub>hit</sub> − **p**<sub>Rx</sub>‖) / c<sub>0</sub>
+2. **Sub-2 kHz Through-Wall Penetration:** Low-frequency penetration currently displays static rings near interior partitions instead of modeling material-dependent low-frequency transmission loss (TL<sub>LF</sub>) across `curtain`, `drywall`, `glass`, and `concrete`, or propagating attenuated rays to detect occupants behind lightweight partitions.
 3. **Time-Reversal / Phase-Conjugate Focusing:** Enabling time reversal currently steers rays toward `(focalX, focalZ)` and spawns a dynamic splat, without explicitly modeling multipath constructive gain at the focal target or reporting a focal gain metric on the telemetry HUD.
 4. **Acoustic Shadow / Dead-Zone Voxels:** Unreached/low-energy voxels currently use a parity check (`(vx + vz) % 2 === 0`) when `showShadowVoxels` is enabled rather than recording true ray-occlusion history from blocked rays.
 5. **HUD & Panel Ergonomics:** Stacking the top-left telemetry, A-Scope, and SPL heatmap alongside the right control drawer (`320px`) and lower-right PLY export card (`320px`) can crowd lower-right controls on compact displays or when the manual D-pad is visible.
@@ -29,20 +29,20 @@ Reviewing these modules from a wave-physics and human-factors perspective highli
 ## 2. Five Concrete System Improvements
 
 ### 2.1 True Bistatic Ray & Time-of-Flight Coupling
-Trace candidate bistatic paths from the rover transmitter ($\mathbf{p}_{\text{Tx}}$) to hit points ($\mathbf{p}_{\text{hit}}$) and onward to the relay receiver ($\mathbf{p}_{\text{Rx}}$). Compute the bistatic path length $L_{\text{bi}} = d_{\text{Tx}\to\text{hit}} + d_{\text{hit}\to\text{Rx}}$, plot a distinct **teal bistatic echo peak** on `ascope-canvas`, and render a subtle 3D bistatic path indicator when `bistaticRelay` is active.
+Trace candidate bistatic paths from the rover transmitter (**p**<sub>Tx</sub>) to hit points (**p**<sub>hit</sub>) and onward to the relay receiver (**p**<sub>Rx</sub>). Compute the bistatic path length L<sub>bi</sub> = d<sub>Tx → hit</sub> + d<sub>hit → Rx</sub>, plot a distinct **teal bistatic echo peak** on `ascope-canvas`, and render a subtle 3D bistatic path indicator when `bistaticRelay` is active.
 
-### 2.2 Frequency-Dependent Through-Wall Transmission ($125\text{ Hz} - 1.5\text{ kHz}$)
-Assign each boundary material a low-frequency transmission coefficient $\tau_{\text{LF}}$:
-* **Curtain:** $\tau_{\text{LF}} \approx 0.78$
-* **Drywall:** $\tau_{\text{LF}} \approx 0.52$
-* **Glass:** $\tau_{\text{LF}} \approx 0.35$
-* **Concrete:** $\tau_{\text{LF}} \approx 0.08$
+### 2.2 Frequency-Dependent Through-Wall Transmission (125 Hz − 1.5 kHz)
+Assign each boundary material a low-frequency transmission coefficient τ<sub>LF</sub>:
+* **Curtain:** τ<sub>LF</sub> ≈ 0.78
+* **Drywall:** τ<sub>LF</sub> ≈ 0.52
+* **Glass:** τ<sub>LF</sub> ≈ 0.35
+* **Concrete:** τ<sub>LF</sub> ≈ 0.08
 
-When `thruWallLowFreq` is enabled, allow rays crossing lightweight partitions to retain $\tau_{\text{LF}}$ energy and emit a `behind-wall-XX%` detection label if a human proxy is near the far side.
+When `thruWallLowFreq` is enabled, allow rays crossing lightweight partitions to retain τ<sub>LF</sub> energy and emit a `behind-wall-XX%` detection label if a human proxy is near the far side.
 
 ### 2.3 Multipath Time-Reversal Gain & Focal Contrast
 Compute an aperture-weighted time-reversal focusing gain at `(focalX, focalZ)`:
-$$G_{\text{TR}} = 1 + \kappa \sqrt{N_{\text{rays}}}$$
+> G<sub>TR</sub> = 1 + κ √N<sub>rays</sub>
 Display the live focal gain in dB, highlight targets within `1.35 m` of the focal point with a `person-XX% (FOCAL)` label, and boost their A-Scope return amplitude.
 
 ### 2.4 True Ray-Shadow Occlusion Mask & Coverage Bias

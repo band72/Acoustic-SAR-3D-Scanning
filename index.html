@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Acoustic SAR 3D Scanning</title>
 <meta name="description" content="3D surveying with ultrasonic sound, 79 GHz radar and cameras. Simulations and theory; no real sensor measurements yet.">
 <style>
@@ -32,7 +33,7 @@ pre{background:#262a27;border-radius:6px;padding:12px 16px;overflow-x:auto;margi
 <p>This project studies how a small rover could survey terrain, streets and rooms in 3D by combining ultrasonic sound, 79 GHz radar (SAR) and cameras instead of LiDAR.</p>
 <p class="status"><strong>Status: simulation and theory.</strong> There are no real sensor measurements yet. Every accuracy figure in the project is a design target or a simulation result.</p>
 <nav aria-label="Sections">
-<a href="#scenes">Realistic scenes</a><a href="#simulators">Other simulators</a><a href="#paper">Paper</a><a href="#more">Roadmap and archive</a><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning">GitHub</a>
+<a href="#scenes">Realistic scenes</a><a href="#simulators">Other simulators</a><a href="#suite">Radar SAR Suite</a><a href="#paper">Paper</a><a href="#more">Roadmap and archive</a><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning">GitHub</a>
 </nav>
 
 <h2 id="scenes">Realistic scanning simulations</h2>
@@ -56,6 +57,13 @@ pre{background:#262a27;border-radius:6px;padding:12px 16px;overflow-x:auto;margi
 <li><img src="docs/previews/survey-em-lab.jpg" alt="Cloud of colored cells beside a radar image and a signal graph" width="640" height="360" loading=lazy><h3><a href="simulations/phase_1_coherent_phasor_fresnel_core.html">SAR survey and radio wave lab</a></h3><p>Forms a radar image of a room, with control points and a view of energy in the air.</p></li>
 <li><img src="docs/previews/sar-voxel-chamber.jpg" alt="Chamber filled with colored cells beside a focused radar image" width="640" height="360" loading=lazy><h3><a href="simulations/sar_volumetric_voxel_2d_3d_gaussian_splatting_simulation.html">SAR voxel chamber</a></h3><p>A radar scans a closed chamber. Compare indoor, outdoor, smoke, fog and forest settings.</p></li>
 </ul>
+
+<h2 id="suite">Radar SAR Suite</h2>
+<p>A Python program that turns a slider scan from a TI AWR2243 radar into a focused image and compares it with surveyed points. It has been tested on simulated recordings only.</p>
+<p>It runs on your computer and opens in your browser. Download the project from GitHub, then run this in its folder:</p>
+<pre tabindex="0" aria-label="Commands"><code>pip install numpy scipy
+python -m radar_sar_suite</code></pre>
+<p><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/tree/main/radar_sar_suite">Radar SAR Suite on GitHub</a></p>
 
 <h2 id="paper">Paper</h2>
 <ul class="links">

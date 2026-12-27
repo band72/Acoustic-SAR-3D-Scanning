@@ -21,6 +21,7 @@ Example Usage:
 """
 
 import argparse
+import importlib.util
 import time
 import numpy as np
 import torch
@@ -383,6 +384,13 @@ def run_jetson_tensorrt_export(onnx_path="edge_locked_terrain_sdf.onnx"):
     print("\n" + "=" * 72)
     print("MODE 4: NVIDIA JETSON ORIN NANO ONNX / TENSORRT DEPLOYMENT PIPELINE")
     print("=" * 72)
+    if importlib.util.find_spec("onnx") is None:
+        raise SystemExit(
+            "This mode needs the 'onnx' package. Install it in a separate environment, so other programs keep their versions:\n"
+            "  python3 -m venv --system-site-packages .venv\n"
+            "  .venv/bin/pip install -r requirements.txt\n"
+            "  .venv/bin/python code/python/unified_civil_surveying_cli.py --mode jetson-trt"
+        )
     model = EdgeLockedTerrainSDF(hidden=64).to(DEVICE).eval()
     dummy_xy = torch.randn(4096, 2, device=DEVICE)
 

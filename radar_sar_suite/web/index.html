@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar SAR Suite</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Radar SAR Suite</h1>
+  <p id="now">No recording loaded</p>
+</header>
+<nav aria-label="Steps">
+  <button data-tab="scene">Scene</button><button data-tab="plan">Plan</button><button data-tab="capture">Capture</button><button data-tab="range">Range</button><button data-tab="image">Image</button><button data-tab="compare">Compare</button><button data-tab="cloud">3D</button>
+</nav>
+<div id="busy" hidden><progress max="1" value="0"></progress><span></span></div>
+<p id="error" role="alert" hidden></p>
+<main>
+  <section id="scene" hidden>
+    <div class="row"><label class="inline">Scene <select id="place"></select></label><p class="hint">Everything here is simulated. The 3D view needs an internet connection.</p></div>
+    <iframe id="world" title="3D scene"></iframe>
+  </section>
+
+  <section id="plan">
+    <form>
+      <h2>Slider scan</h2>
+      <label>Slider length (m)<input name="length_m" type="number" step="any" value="1"></label>
+      <label>Slider speed (mm/s)<input name="speed_mm_s" type="number" step="any" value="20"></label>
+      <label>Frame period (ms)<input name="frame_ms" type="number" step="any" value="50"></label>
+      <label>Chirps per frame<input name="chirps" type="number" step="1" value="4"></label>
+      <label>Distance to targets (m)<input name="distance_m" type="number" step="any" value="4"></label>
+      <label>View to each side (degrees)<input name="angle_deg" type="number" step="any" value="30"></label>
+    </form>
+    <div>
+      <div id="planout"></div>
+      <button id="script">Download radar script</button>
+      <p class="hint">The script runs in TI mmWave Studio. It has not been tested on a real radar yet, so check the first run closely.</p>
+    </div>
+  </section>
+
+  <section id="capture" hidden>
+    <form id="simform">
+      <h2>Simulate a simple test</h2>
+      <label>Test<select name="scene"></select></label>
+      <label>Slider length (m)<input name="length_m" type="number" step="any" value="1"></label>
+      <label>Step per frame (mm)<input name="step_mm" type="number" step="any" value="1"></label>
+      <label>Hidden slider wobble (mm)<input name="motion_mm" type="number" step="any" value="1"></label>
+      <label>Random seed<input name="seed" type="number" step="1" value="1"></label>
+      <button>Simulate and load</button>
+      <p class="hint">Writes a file in the radar's own format. The wobble and a 12 mm radar delay are hidden from the processing, as they would be in real life.</p>
+    </form>
+    <form id="loadform">
+      <h2>Load a recording</h2>
+      <label>In the data folder<select id="files"></select></label>
+      <label>Or a full path<input name="path" type="text" placeholder="/home/…/slider_scan.bin" autocomplete="off"></label>
+      <label>Slider speed (mm/s)<input name="speed_mm_s" type="number" step="any" value="20"></label>
+      <label>Frame period (ms)<input name="frame_ms" type="number" step="any" value="50"></label>
+      <label>Chirps per frame<input name="chirps" type="number" step="1" value="4"></label>
+      <label class="wide">Measured positions, if you have them<textarea name="track" rows="3" placeholder="x_m,y_m&#10;-0.500,0&#10;-0.499,0"></textarea></label>
+      <label class="check"><input name="reversed" type="checkbox">Receivers run the other way</label>
+      <label class="check"><input name="swap_iq" type="checkbox">I and Q are swapped</label>
+      <button>Load</button>
+      <p class="hint">Use the packet-ordered file from mmWave Studio. Speed and period are ignored for simulated files and when positions are given.</p>
+    </form>
+  </section>
+
+  <section id="range" hidden>
+    <form id="calform">
+      <h2>Radar delay</h2>
+      <label>Known distance (m)<input name="known_m" type="number" step="any"></label>
+      <button>Calibrate</button>
+      <button type="button" id="calclear">Clear</button>
+      <p id="delay"></p>
+      <p class="hint">Use a reflector straight ahead of the slider's center. Measure from the slider's line, where the antenna sits when the slider runs true.</p>
+      <h2>View</h2>
+      <label>Show out to (m)<input id="far" type="number" step="any" value="10"></label>
+    </form>
+    <div>
+      <div id="rangewarn"></div>
+      <figure><figcaption>Echo strength against distance</figcaption><canvas id="profile" height="260"></canvas></figure>
+      <figure><figcaption>Echoes along the slider. Each target draws a curve.</figcaption><canvas id="waterfall" height="340"></canvas></figure>
+    </div>
+  </section>
+
+  <section id="image" hidden>
+    <form id="imgform">
+      <h2>Image area</h2>
+      <div class="pair"><label>Left (m)<input name="x0" type="number" step="any" value="-1.5"></label><label>Right (m)<input name="x1" type="number" step="any" value="1.5"></label></div>
+      <div class="pair"><label>Near (m)<input name="r0" type="number" step="any" value="2.5"></label><label>Far (m)<input name="r1" type="number" step="any" value="8"></label></div>
+      <label class="check"><input name="focus" type="checkbox" checked>Autofocus</label>
+      <label>List targets down to (dB)<input name="depth_db" type="number" step="any" value="25"></label>
+      <button>Form image</button>
+      <h2>Display</h2>
+      <label>Contrast <output id="dyn"></output><input id="dynamic" type="range" min="15" max="70" value="45"></label>
+      <label class="check"><input id="marks" type="checkbox" checked>Mark targets</label>
+      <label class="check" id="truerow" hidden><input id="truth" type="checkbox">Show true surfaces</label>
+      <div class="row"><button type="button" id="png">Save PNG</button><button type="button" id="csv">Save targets (CSV)</button><button type="button" id="inscene" hidden>Show in the scene</button></div>
+    </form>
+    <div class="split">
+      <figure><figcaption>SAR image, seen from above. The radar is at the bottom.</figcaption><canvas id="sar"></canvas></figure>
+      <div>
+        <div id="imgout"></div>
+        <figure id="motionfig" hidden><figcaption>Slider wobble found by autofocus (mm)</figcaption><canvas id="motion" height="170"></canvas></figure>
+        <div id="targets" class="scroll"></div>
+        <details id="surface" hidden><summary>Measure how strongly a surface reflects</summary>
+          <form id="surfform">
+            <p class="hint">Needs a flat, level surface and a corner reflector of known size in the same image.</p>
+            <div class="pair"><label>Left (m)<input name="x0" type="number" step="any"></label><label>Right (m)<input name="x1" type="number" step="any"></label></div>
+            <div class="pair"><label>Near (m)<input name="r0" type="number" step="any"></label><label>Far (m)<input name="r1" type="number" step="any"></label></div>
+            <label>Surface below the slider (m)<input name="below_m" type="number" step="any" value="1.2"></label>
+            <label>Reflector<select name="target"></select></label>
+            <div class="pair"><label>Its inner edge (cm)<input name="edge_cm" type="number" step="any" value="10"></label><label>Below the slider (m)<input name="ref_below_m" type="number" step="any" value="0.7"></label></div>
+            <label>Material<select name="material"></select></label>
+            <button>Measure</button>
+          </form>
+          <div id="surfout"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare" hidden>
+    <form id="cmpform">
+      <h2>Surveyed points</h2>
+      <label class="wide">From the slider's center, in meters<textarea name="survey" rows="9" placeholder="name,x_m,y_m,z_m&#10;Reflector 1,-1.2,3.0,-0.5"></textarea></label>
+      <label>Match within (cm)<input name="reach_cm" type="number" step="any" value="25"></label>
+      <button>Compare</button>
+      <p class="hint">x is along the slider, y straight out, z up. A straight slider cannot tell height from distance, so points are compared by their distance from the slider's line.</p>
+    </form>
+    <div id="cmpout"><p class="hint">Form an image, then compare its targets with your surveyed points.</p></div>
+  </section>
+
+  <section id="cloud" hidden>
+    <form id="cloudform">
+      <h2>Passes at different heights</h2>
+      <label id="grouprow">From one scene scan<select id="group"></select></label>
+      <label class="wide">Recordings and slider heights<textarea name="passes" rows="5" placeholder="file,height_m&#10;pass_1.bin,0&#10;pass_2.bin,0.3&#10;pass_3.bin,0.6"></textarea></label>
+      <label>Known reflector, x, y, z (m)<input name="reference" type="text" placeholder="0, 4.0, -0.5" autocomplete="off"></label>
+      <h2>Area</h2>
+      <div class="pair"><label>Left (m)<input name="x0" type="number" step="any" value="-1.5"></label><label>Right (m)<input name="x1" type="number" step="any" value="1.5"></label></div>
+      <div class="pair"><label>Near (m)<input name="r0" type="number" step="any" value="2.5"></label><label>Far (m)<input name="r1" type="number" step="any" value="8"></label></div>
+      <div class="pair"><label>Lowest (m)<input name="z0" type="number" step="any" value="-2"></label><label>Highest (m)<input name="z1" type="number" step="any" value="3"></label></div>
+      <label class="check"><input name="focus" type="checkbox" checked>Correct slider wobble</label>
+      <button>Find 3D points</button>
+      <p class="hint">Heights are measured from one level for all passes. For your own recordings, speed, frame period, chirps and the two check boxes are taken from Capture, and the radar delay from Range.</p>
+      <div class="row"><button type="button" data-save="csv">Save CSV</button><button type="button" data-save="ply">Save PLY</button><button type="button" data-save="dxf">Save DXF</button><button type="button" id="cloudscene" hidden>Show in the scene</button></div>
+    </form>
+    <div>
+      <div id="cloudout"></div>
+      <figure><figcaption>From above</figcaption><canvas id="cloudtop"></canvas></figure>
+      <figure><figcaption>From the side. Bars show the expected error in height.</figcaption><canvas id="cloudside"></canvas></figure>
+      <div id="cloudlist" class="scroll"></div>
+    </div>
+  </section>
+</main>
+<div id="tip" hidden></div>
+<script src="/scenes/radar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -95,6 +95,9 @@ jobs:
           python -m pip install -r requirements.txt pytest
       - name: Physics and capture reader tests
         run: python -m pytest code/python
+      - name: Radar SAR Suite tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python -m pytest radar_sar_suite/tests
 
   simulations:
     name: Simulation checks
@@ -108,6 +111,10 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: node validate_scan.js
+        working-directory: simulations/realistic_environments
+        run: node validate_scan.js
       - name: node validate.js
+        if: ${{ !cancelled() }}
         working-directory: simulations/realistic_environments
         run: node validate.js

@@ -198,7 +198,7 @@
 
         <h3 class="text-sm font-semibold text-sky-300 pt-1">1. Step-Wise Eikonal Ray Refraction &amp; Group-Delay Integration</h3>
         <p class="text-xs text-slate-300">
-          In inhomogeneous indoor air containing localized thermal plumes, local acoustic phase speed varies spatially as $c(\mathbf{x}) = 331.3\sqrt{1 + T(\mathbf{x})/273.15}$, where $T(\mathbf{x}) = T_0 + \Delta T_{\text{plume}} \exp(-\|\mathbf{x}-\mathbf{x}_p\|^2 / R_p^2)$. Each ray advances in sub-steps $\Delta s = 0.30\,\text{m}$ governed by:
+          In inhomogeneous indoor air containing localized thermal plumes, local acoustic phase speed varies spatially as c(<b>x</b>) = 331.3√(1 + T(<b>x</b>)/273.15), where T(<b>x</b>) = T<sub>0</sub> + ΔT<sub>plume</sub> exp(−‖<b>x</b> − <b>x</b><sub>p</sub>‖<sup>2</sup> / R<sub>p</sub><sup>2</sup>). Each ray advances in sub-steps Δs = 0.30 m governed by:
         </p>
         <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-4 py-2.5 mono text-xs text-amber-200">
           d<b>u</b>/ds = &minus;(1 / c(<b>x</b>)) [ &nabla;c(<b>x</b>) &minus; (&nabla;c(<b>x</b>) &middot; <b>u</b>) <b>u</b> ], &nbsp;&nbsp; &tau;<sub>TOF</sub> = &int; ds / c(<b>x</b>(s))
@@ -206,7 +206,7 @@
 
         <h3 class="text-sm font-semibold text-sky-300 pt-1">2. Unified Link-Budget &amp; ISO 9613-1 Atmospheric Attenuation</h3>
         <p class="text-xs text-slate-300">
-          Every ray step and echo arrival integrates frequency- and relative-humidity-dependent molecular relaxation absorption $\alpha_{\text{air}}(f_c, \text{RH}, T)$ in dB/m alongside geometric spreading and tunable energy loss:
+          Every ray step and echo arrival integrates frequency- and relative-humidity-dependent molecular relaxation absorption α<sub>air</sub>(f<sub>c</sub>, RH, T) in dB/m alongside geometric spreading and tunable energy loss:
         </p>
         <div class="bg-slate-950/90 border border-slate-800 rounded-lg px-4 py-2.5 mono text-xs text-emerald-200">
           I(s + &Delta;s) = I(s) &middot; 10<sup>&minus;&alpha;<sub>air</sub>(f<sub>c</sub>, RH, T) &Delta;s / 10</sup> &middot; (s / (s + &Delta;s))<sup>1.15</sup>
@@ -229,65 +229,65 @@
           <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
             <div class="font-semibold text-amber-300">Problem 4.1 &mdash; Thermal Plume Range Bias &amp; Ray Drift in Indoor SLAM</div>
             <p class="text-slate-300">
-              <strong class="text-slate-100">Problem:</strong> HVAC plumes induce spatial temperature gradients $\nabla T \neq \mathbf{0}$, bending acoustic wavefronts and causing straight-line Euclidean TOF range estimation $R_{\text{Eucl}} = c_0 \tau_{\text{TOF}}$ to diverge from true geometric distance by $\Delta R_c$.
+              <strong class="text-slate-100">Problem:</strong> HVAC plumes induce spatial temperature gradients ∇T ≠ <b>0</b>, bending acoustic wavefronts and causing straight-line Euclidean TOF range estimation R<sub>Eucl</sub> = c<sub>0</sub> τ<sub>TOF</sub> to diverge from true geometric distance by ΔR<sub>c</sub>.
             </p>
             <p class="text-slate-300">
-              <strong class="text-emerald-300">Solution:</strong> Integrate the curved Eikonal ray trajectory $\mathbf{x}(s)$ in $\Delta s = 0.30\,\text{m}$ sub-steps, accumulate group delay $\tau_{\text{TOF}} = \int ds / c(\mathbf{x}(s))$, and report $\Delta R_c = R_{\text{geom}} - c(\bar{\mathbf{x}})\tau_{\text{TOF}}$ in real time.
+              <strong class="text-emerald-300">Solution:</strong> Integrate the curved Eikonal ray trajectory <b>x</b>(s) in Δs = 0.30 m sub-steps, accumulate group delay τ<sub>TOF</sub> = ∫ ds / c(<b>x</b>(s)), and report ΔR<sub>c</sub> = R<sub>geom</sub> − c(<b>x̄</b>)τ<sub>TOF</sub> in real time.
             </p>
             <p class="text-slate-300 mono text-[11px] text-sky-200">
-              Boundary Condition: Outside plume support $\|\mathbf{x}-\mathbf{x}_p\| &gt; 2.5 R_p$ or when $\Delta T_{\text{plume}} = 0$, $\nabla c(\mathbf{x}) \to \mathbf{0}$, $T(\mathbf{x}) \to T_0$, and ray curvature $d\mathbf{u}/ds \to \mathbf{0}$ (rectilinear limit).
+              Boundary Condition: Outside plume support ‖<b>x</b> − <b>x</b><sub>p</sub>‖ &gt; 2.5 R<sub>p</sub> or when ΔT<sub>plume</sub> = 0, ∇c(<b>x</b>) → <b>0</b>, T(<b>x</b>) → T<sub>0</sub>, and ray curvature d<b>u</b>/ds → <b>0</b> (rectilinear limit).
             </p>
           </div>
 
           <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
             <div class="font-semibold text-amber-300">Problem 4.2 &mdash; Non-Conserving Multi-Bounce Reflections &amp; Energy Blow-Up</div>
             <p class="text-slate-300">
-              <strong class="text-slate-100">Problem:</strong> Splitting a ray into a specular ray plus $N_L$ diffuse lobe rays without normalizing channel weights can over-inject acoustic energy across repeated bounces, inflating NLOS echoes and voxel saturation.
+              <strong class="text-slate-100">Problem:</strong> Splitting a ray into a specular ray plus N<sub>L</sub> diffuse lobe rays without normalizing channel weights can over-inject acoustic energy across repeated bounces, inflating NLOS echoes and voxel saturation.
             </p>
             <p class="text-slate-300">
-              <strong class="text-emerald-300">Solution:</strong> Partition available non-absorbed, non-transmitted energy $1 - \alpha_{\text{eff}} - \tau_{\text{LF}}$ strictly between specular $(1-s)$ and diffuse $s$ channels, and divide diffuse energy evenly across $N_L$ discrete lobes so $\sum_{\text{channels}} E_{\text{out}} \le E_{\text{in}}$.
+              <strong class="text-emerald-300">Solution:</strong> Partition available non-absorbed, non-transmitted energy 1 − α<sub>eff</sub> − τ<sub>LF</sub> strictly between specular (1 − s) and diffuse s channels, and divide diffuse energy evenly across N<sub>L</sub> discrete lobes so ∑<sub>channels</sub> E<sub>out</sub> ≤ E<sub>in</sub>.
             </p>
             <p class="text-slate-300 mono text-[11px] text-sky-200">
-              Boundary Condition: At any boundary segment $\partial\Omega_k$, $0.02 \le \alpha_{\text{eff}} \le 0.96$, $0 \le s \le 1$, and ray tracing terminates cleanly when $I(s) &lt; I_{\min}$ ($0.015$) or arc length reaches $R_{\max}$ ($30.48\,\text{m}$).
+              Boundary Condition: At any boundary segment ∂Ω<sub>k</sub>, 0.02 ≤ α<sub>eff</sub> ≤ 0.96, 0 ≤ s ≤ 1, and ray tracing terminates cleanly when I(s) &lt; I<sub>min</sub> (0.015) or arc length reaches R<sub>max</sub> (30.48 m).
             </p>
           </div>
 
           <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
             <div class="font-semibold text-amber-300">Problem 4.3 &mdash; Heterogeneous Material Interfaces &amp; Through-Wall Occlusion</div>
             <p class="text-slate-300">
-              <strong class="text-slate-100">Problem:</strong> Concrete partitions, acoustic glass, drywall baffles, and fabric curtains exhibit distinct impedance contrasts and low-frequency ($&lt;2\,\text{kHz}$) transmission coefficients $\tau_{\text{LF}}$, causing false wall-blocking or missed behind-wall targets.
+              <strong class="text-slate-100">Problem:</strong> Concrete partitions, acoustic glass, drywall baffles, and fabric curtains exhibit distinct impedance contrasts and low-frequency (&lt; 2 kHz) transmission coefficients τ<sub>LF</sub>, causing false wall-blocking or missed behind-wall targets.
             </p>
             <p class="text-slate-300">
-              <strong class="text-emerald-300">Solution:</strong> Assign material-specific reflectance $\rho_m$ and low-frequency transmittance $\tau_{\text{LF},m}$ per wall segment; when $\tau_{\text{LF}}$ exceeds threshold and ray intensity remains above $0.045$, propagate a tagged behind-wall ray with cumulative transmission $\prod \tau_{\text{LF}}$.
+              <strong class="text-emerald-300">Solution:</strong> Assign material-specific reflectance ρ<sub>m</sub> and low-frequency transmittance τ<sub>LF,m</sub> per wall segment; when τ<sub>LF</sub> exceeds threshold and ray intensity remains above 0.045, propagate a tagged behind-wall ray with cumulative transmission ∏ τ<sub>LF</sub>.
             </p>
             <p class="text-slate-300 mono text-[11px] text-sky-200">
-              Boundary Condition: At a wall interface with outward normal $\mathbf{n}$ oriented against incident $\mathbf{u}$ ($\mathbf{n}\cdot\mathbf{u} \le 0$), specular reflection obeys $\mathbf{r} = \mathbf{u} - 2(\mathbf{u}\cdot\mathbf{n})\mathbf{n}$, and each wall segment is visited at most once per ray to prevent self-intersection loops.
+              Boundary Condition: At a wall interface with outward normal <b>n</b> oriented against incident <b>u</b> (<b>n</b> · <b>u</b> ≤ 0), specular reflection obeys <b>r</b> = <b>u</b> − 2(<b>u</b> · <b>n</b>)<b>n</b>, and each wall segment is visited at most once per ray to prevent self-intersection loops.
             </p>
           </div>
 
           <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
             <div class="font-semibold text-amber-300">Problem 4.4 &mdash; High-Frequency Ultrasonic Range Roll-Off in Humid Air</div>
             <p class="text-slate-300">
-              <strong class="text-slate-100">Problem:</strong> Ultrasonic chirps ($18\text{--}24\,\text{kHz}$) suffer strong molecular relaxation losses at long ranges ($100\,\text{ft} \approx 30.48\,\text{m}$), degrading SNR and bistatic relay detectability if humidity and temperature are ignored.
+              <strong class="text-slate-100">Problem:</strong> Ultrasonic chirps (18–24 kHz) suffer strong molecular relaxation losses at long ranges (100 ft ≈ 30.48 m), degrading SNR and bistatic relay detectability if humidity and temperature are ignored.
             </p>
             <p class="text-slate-300">
-              <strong class="text-emerald-300">Solution:</strong> Couple $\alpha_{\text{air}}(f_c, \text{RH}, T)$ to every $\Delta s$ ray step, direct-to-scatterer + scatterer-to-relay bistatic legs, and the 100 ft link-budget SNR telemetry equation.
+              <strong class="text-emerald-300">Solution:</strong> Couple α<sub>air</sub>(f<sub>c</sub>, RH, T) to every Δs ray step, direct-to-scatterer + scatterer-to-relay bistatic legs, and the 100 ft link-budget SNR telemetry equation.
             </p>
             <p class="text-slate-300 mono text-[11px] text-sky-200">
-              Boundary Condition: Relative humidity is clamped to $5\% \le \text{RH} \le 100\%$, carrier frequency to $f_c \ge 0.5\,\text{kHz}$, and spherical spreading distance is regularized via $r_{\text{eff}} = \max(0.6\,\text{m}, s)$ to avoid singularity at the transducer aperture.
+              Boundary Condition: Relative humidity is clamped to 5% ≤ RH ≤ 100%, carrier frequency to f<sub>c</sub> ≥ 0.5 kHz, and spherical spreading distance is regularized via r<sub>eff</sub> = max(0.6 m, s) to avoid singularity at the transducer aperture.
             </p>
           </div>
 
           <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
             <div class="font-semibold text-amber-300">Problem 4.5 &mdash; Dynamic Human Obstacles &amp; Narrow-Passage Path Planning</div>
             <p class="text-slate-300">
-              <strong class="text-slate-100">Problem:</strong> Moving pedestrians with Doppler shifts $|\Delta f_d| &gt; 25\,\text{Hz}$ and tight architectural openings can trap pure reactive controllers or cause A* grid cells near walls/humans to become unreachable.
+              <strong class="text-slate-100">Problem:</strong> Moving pedestrians with Doppler shifts |Δf<sub>d</sub>| &gt; 25 Hz and tight architectural openings can trap pure reactive controllers or cause A* grid cells near walls/humans to become unreachable.
             </p>
             <p class="text-slate-300">
-              <strong class="text-emerald-300">Solution:</strong> Combine an 8-connected A* planner over an inflated occupancy grid with continuous repulsive potential fields and hard closest-point-on-segment collision projection for both rover ($r_R = 0.52\,\text{m}$) and pedestrians ($r_H = 0.35\,\text{m}$).
+              <strong class="text-emerald-300">Solution:</strong> Combine an 8-connected A* planner over an inflated occupancy grid with continuous repulsive potential fields and hard closest-point-on-segment collision projection for both rover (r<sub>R</sub> = 0.52 m) and pedestrians (r<sub>H</sub> = 0.35 m).
             </p>
             <p class="text-slate-300 mono text-[11px] text-sky-200">
-              Boundary Condition: Arena boundaries enforce $|x| \le W/2$, $|z| \le D/2$, $0 \le y \le H$; diagonal A* transitions require both adjacent cardinal cells to be free; if start/goal cells lie inside an inflated obstacle, a local neighborhood search snaps to the nearest obstacle-free cell.
+              Boundary Condition: Arena boundaries enforce |x| ≤ W/2, |z| ≤ D/2, 0 ≤ y ≤ H; diagonal A* transitions require both adjacent cardinal cells to be free; if start/goal cells lie inside an inflated obstacle, a local neighborhood search snaps to the nearest obstacle-free cell.
             </p>
           </div>
 
@@ -297,10 +297,10 @@
               <strong class="text-slate-100">Problem:</strong> Unbounded voxel energy accumulation obscures interior geometry, while unbounded Gaussian splat growth degrades frame rate and hides deep structure during room inspection.
             </p>
             <p class="text-slate-300">
-              <strong class="text-emerald-300">Solution:</strong> Drive voxel decay from the room's Eyring reverberation time $\text{RT}_{60}$, cap splat memory at $N_{\max} = 1400$ with spatial deduplication for static/glass/NLOS splats and 5.0 s TTL recycling for dynamic splats, and support elevation slicing ($Z_{\text{slice}}$) plus energy-to-white aging.
+              <strong class="text-emerald-300">Solution:</strong> Drive voxel decay from the room's Eyring reverberation time RT<sub>60</sub>, cap splat memory at N<sub>max</sub> = 1400 with spatial deduplication for static/glass/NLOS splats and 5.0 s TTL recycling for dynamic splats, and support elevation slicing (Z<sub>slice</sub>) plus energy-to-white aging.
             </p>
             <p class="text-slate-300 mono text-[11px] text-sky-200">
-              Boundary Condition: Voxel indices outside $[0, N_{\text{cols}})\times[0, N_{\text{rows}})\times[0, N_{\text{layers}})$ are discarded ($\text{idx} = -1$); splats and voxels above $y &gt; Z_{\text{slice}}$ are culled from visibility; mean absorption is bounded in $0.02 \le \bar{\alpha} \le 0.95$ so $\ln(1 - \bar{\alpha}) &lt; 0$ always holds.
+              Boundary Condition: Voxel indices outside [0, N<sub>cols</sub>) × [0, N<sub>rows</sub>) × [0, N<sub>layers</sub>) are discarded (idx = −1); splats and voxels above y &gt; Z<sub>slice</sub> are culled from visibility; mean absorption is bounded in 0.02 ≤ ᾱ ≤ 0.95 so ln(1 − ᾱ) &lt; 0 always holds.
             </p>
           </div>
         </div>
@@ -3019,51 +3019,51 @@
         'Prior visuo-acoustic room-scale SLAM prototypes decoupled link-budget telemetry from geometric ray tracing, relying on straight-line Euclidean ray casts with post-hoc range offsets and scalar reflection multipliers. In CCET-GFB v8.1, we unify step-wise Eikonal acoustic ray refraction, ISO 9613-1 atmospheric absorption, explicit boundary conditions across heterogeneous architectural surfaces and dynamic obstacles, energy-conserving boundary partitioning, 3D voxel energy decay, and spatial Gaussian splat persistence with interactive sensor modes, bistatic relay time-of-flight (TOF) arrivals, and matched-filter A-scope telemetry.',
         '',
         '## 1. Step-Wise Eikonal Ray Refraction & Group-Delay Integration',
-        'In inhomogeneous indoor air containing localized thermal plumes, local acoustic phase speed varies spatially as $c(\\mathbf{x}) = 331.3\\sqrt{1 + T(\\mathbf{x})/273.15}$, where $T(\\mathbf{x}) = T_0 + \\Delta T_{\\text{plume}} \\exp(-\\|\\mathbf{x}-\\mathbf{x}_p\\|^2 / R_p^2)$. Each ray advances in sub-steps $\\Delta s = 0.30\\,\\text{m}$ governed by:',
-        '$$\\frac{d\\mathbf{u}}{ds} = -\\frac{1}{c(\\mathbf{x})}\\left[\\nabla c(\\mathbf{x}) - (\\nabla c(\\mathbf{x})\\cdot\\mathbf{u})\\mathbf{u}\\right], \\qquad \\tau_{\\text{TOF}} = \\int \\frac{ds}{c(\\mathbf{x}(s))}$$',
+        'In inhomogeneous indoor air containing localized thermal plumes, local acoustic phase speed varies spatially as c(**x**) = 331.3√(1 + T(**x**)/273.15), where T(**x**) = T<sub>0</sub> + ΔT<sub>plume</sub> exp(−‖**x** − **x**<sub>p</sub>‖<sup>2</sup> / R<sub>p</sub><sup>2</sup>). Each ray advances in sub-steps Δs = 0.30 m governed by:',
+        '> d**u** / ds = −(1 / c(**x**)) [∇c(**x**) − (∇c(**x**) · **u**)**u**]; τ<sub>TOF</sub> = ∫ (ds / c(**x**(s)))',
         '',
         '## 2. Unified Link-Budget & ISO 9613-1 Atmospheric Attenuation',
-        'Every ray step and echo arrival shares the exact same physical transmission loss model: spherical spreading combined with frequency- and relative-humidity-dependent molecular relaxation absorption $\\alpha_{\\text{air}}(f_c, \\text{RH}, T)$ in dB/m:',
-        '$$I(s + \\Delta s) = I(s) \\cdot 10^{-\\alpha_{\\text{air}}(f_c, \\text{RH}, T)\\Delta s / 10} \\cdot \\left(\\frac{s}{s + \\Delta s}\\right)^{1.15}$$',
+        'Every ray step and echo arrival shares the exact same physical transmission loss model: spherical spreading combined with frequency- and relative-humidity-dependent molecular relaxation absorption α<sub>air</sub>(f<sub>c</sub>, RH, T) in dB/m:',
+        '> I(s + Δs) = I(s) · 10<sup>−α<sub>air</sub>(f<sub>c</sub>,RH,T)Δs / 10</sup> · (s / (s + Δs))<sup>1.15</sup>',
         '',
         '## 3. Energy-Conserving Boundary Partitioning & Multi-Lobe Diffuse Scatter',
         'At every wall, glass, drywall, or curtain intersection, incident acoustic intensity is strictly conserved across four physical channels:',
-        '$$\\alpha_{\\text{eff}} + \\tau_{\\text{LF}} + \\rho_{\\text{spec}} + \\rho_{\\text{diff}} = 1, \\qquad \\rho_{\\text{spec}} = (1 - \\alpha_{\\text{eff}} - \\tau_{\\text{LF}})(1 - s), \\qquad \\rho_{\\text{diff}} = (1 - \\alpha_{\\text{eff}} - \\tau_{\\text{LF}}) s$$',
+        '> α<sub>eff</sub> + τ<sub>LF</sub> + ρ<sub>spec</sub> + ρ<sub>diff</sub> = 1; ρ<sub>spec</sub> = (1 − α<sub>eff</sub> − τ<sub>LF</sub>)(1 − s); ρ<sub>diff</sub> = (1 − α<sub>eff</sub> − τ<sub>LF</sub>) s',
         '',
         '## 4. Eyring-Sabine Voxel Reverberation & True TOF Bistatic A-Scope',
-        'Voxel energy persistence is governed directly by the room Eyring reverberation decay constant $\\text{RT}_{60} = 0.161 V / [-S \\ln(1 - \\bar{\\alpha})]$, linking 3D voxel energy decay directly to room volume $V$, surface area $S$, and mean absorption $\\bar{\\alpha}$. Bistatic arrivals integrate curved-ray TOF across both Transmitter-to-Scatterer and Scatterer-to-Relay paths.',
+        'Voxel energy persistence is governed directly by the room Eyring reverberation decay constant RT<sub>60</sub> = 0.161 V / [−S ln(1 − ᾱ)], linking 3D voxel energy decay directly to room volume V, surface area S, and mean absorption ᾱ. Bistatic arrivals integrate curved-ray TOF across both Transmitter-to-Scatterer and Scatterer-to-Relay paths.',
         '',
         '## 5. Core Problems, Physical Solutions & Boundary Conditions',
         '',
         '### 5.1 Thermal Plume Range Bias & Ray Drift in Indoor SLAM',
-        '- **Problem:** Localized HVAC thermal plumes induce spatial sound-speed gradients $\\nabla c(\\mathbf{x}) \\neq \\mathbf{0}$, curving acoustic ray paths and making straight-line range estimates $c_0 \\tau_{\\text{TOF}}$ diverge from geometric distance by $\\Delta R_c$.',
-        '- **Solution:** Integrate ray trajectories step-wise ($\\Delta s = 0.30\\,\\text{m}$) under the Eikonal curvature equation, accumulate group delay $\\tau_{\\text{TOF}} = \\int ds / c(\\mathbf{x}(s))$, and track $\\Delta R_c = R_{\\text{geom}} - c(\\bar{\\mathbf{x}})\\tau_{\\text{TOF}}$.',
-        '- **Boundary Conditions:** For $\\|\\mathbf{x}-\\mathbf{x}_p\\| > 2.5 R_p$ or $\\Delta T_{\\text{plume}} = 0$, $\\nabla c(\\mathbf{x}) \\to \\mathbf{0}$, $T(\\mathbf{x}) \\to T_0$, and $d\\mathbf{u}/ds \\to \\mathbf{0}$ (uniform-medium rectilinear limit).',
+        '- **Problem:** Localized HVAC thermal plumes induce spatial sound-speed gradients ∇c(**x**) ≠ **0**, curving acoustic ray paths and making straight-line range estimates c<sub>0</sub> τ<sub>TOF</sub> diverge from geometric distance by ΔR<sub>c</sub>.',
+        '- **Solution:** Integrate ray trajectories step-wise (Δs = 0.30 m) under the Eikonal curvature equation, accumulate group delay τ<sub>TOF</sub> = ∫ ds / c(**x**(s)), and track ΔR<sub>c</sub> = R<sub>geom</sub> − c(**x̄**)τ<sub>TOF</sub>.',
+        '- **Boundary Conditions:** For ‖**x** − **x**<sub>p</sub>‖ > 2.5 R<sub>p</sub> or ΔT<sub>plume</sub> = 0, ∇c(**x**) → **0**, T(**x**) → T<sub>0</sub>, and d**u**/ds → **0** (uniform-medium rectilinear limit).',
         '',
         '### 5.2 Non-Conserving Multi-Bounce Reflections & Energy Blow-Up',
-        '- **Problem:** Spawning specular rays plus $N_L$ diffuse scatter lobes without energy normalization can over-inject acoustic energy across repeated reflections.',
-        '- **Solution:** Partition residual non-absorbed, non-transmitted energy $(1 - \\alpha_{\\text{eff}} - \\tau_{\\text{LF}})$ strictly into specular $(1-s)$ and diffuse $s$ weights, dividing diffuse energy equally across $N_L$ lobes.',
-        '- **Boundary Conditions:** Enforce $0.02 \\le \\alpha_{\\text{eff}} \\le 0.96$, $0 \\le s \\le 1$, and ray termination when $I(s) < 0.015$ or path length reaches $R_{\\max} = 30.48\\,\\text{m}$.',
+        '- **Problem:** Spawning specular rays plus N<sub>L</sub> diffuse scatter lobes without energy normalization can over-inject acoustic energy across repeated reflections.',
+        '- **Solution:** Partition residual non-absorbed, non-transmitted energy (1 − α<sub>eff</sub> − τ<sub>LF</sub>) strictly into specular (1 − s) and diffuse s weights, dividing diffuse energy equally across N<sub>L</sub> lobes.',
+        '- **Boundary Conditions:** Enforce 0.02 ≤ α<sub>eff</sub> ≤ 0.96, 0 ≤ s ≤ 1, and ray termination when I(s) < 0.015 or path length reaches R<sub>max</sub> = 30.48 m.',
         '',
         '### 5.3 Heterogeneous Material Interfaces & Through-Wall Occlusion',
-        '- **Problem:** Concrete, glass, drywall, and curtains have distinct reflection $\\rho_m$ and low-frequency ($<2\\,\\text{kHz}$) transmission $\\tau_{\\text{LF},m}$ properties that alter visibility and echo amplitude.',
-        '- **Solution:** Apply per-material $\\rho_m$ and $\\tau_{\\text{LF},m}$ parameters and allow a transmitted behind-wall ray branch when $\\tau_{\\text{LF}} > 0.12$ and $I \\cdot \\tau_{\\text{LF}} > 0.045$.',
-        '- **Boundary Conditions:** Orient interface normal $\\mathbf{n}$ such that $\\mathbf{n}\\cdot\\mathbf{u} \\le 0$, compute specular reflection via $\\mathbf{r} = \\mathbf{u} - 2(\\mathbf{u}\\cdot\\mathbf{n})\\mathbf{n}$, and forbid revisiting the same wall segment ID along a single ray.',
+        '- **Problem:** Concrete, glass, drywall, and curtains have distinct reflection ρ<sub>m</sub> and low-frequency (< 2 kHz) transmission τ<sub>LF,m</sub> properties that alter visibility and echo amplitude.',
+        '- **Solution:** Apply per-material ρ<sub>m</sub> and τ<sub>LF,m</sub> parameters and allow a transmitted behind-wall ray branch when τ<sub>LF</sub> > 0.12 and I · τ<sub>LF</sub> > 0.045.',
+        '- **Boundary Conditions:** Orient interface normal **n** such that **n** · **u** ≤ 0, compute specular reflection via **r** = **u** − 2(**u** · **n**)**n**, and forbid revisiting the same wall segment ID along a single ray.',
         '',
         '### 5.4 Ultrasonic Air Absorption & Transducer Near-Field Regularization',
-        '- **Problem:** High-frequency chirps ($18\\text{--}24\\,\\text{kHz}$) experience strong humidity- and temperature-dependent attenuation over $100\\,\\text{ft}$ ($30.48\\,\\text{m}$), while $1/r$ spreading diverges at $r \\to 0$.',
-        '- **Solution:** Apply ISO 9613-1 step-wise absorption $\\alpha_{\\text{air}}(f_c, \\text{RH}, T)$ across direct, reflected, and bistatic paths.',
-        '- **Boundary Conditions:** Clamp $5\\% \\le \\text{RH} \\le 100\\%$, $f_c \\ge 0.5\\,\\text{kHz}$, and regularize spreading distance via $r_{\\text{eff}} = \\max(0.6\\,\\text{m}, s)$.',
+        '- **Problem:** High-frequency chirps (18–24 kHz) experience strong humidity- and temperature-dependent attenuation over 100 ft (30.48 m), while 1/r spreading diverges at r → 0.',
+        '- **Solution:** Apply ISO 9613-1 step-wise absorption α<sub>air</sub>(f<sub>c</sub>, RH, T) across direct, reflected, and bistatic paths.',
+        '- **Boundary Conditions:** Clamp 5% ≤ RH ≤ 100%, f<sub>c</sub> ≥ 0.5 kHz, and regularize spreading distance via r<sub>eff</sub> = max(0.6 m, s).',
         '',
         '### 5.5 Dynamic Human Obstacles & Narrow-Passage Path Planning',
-        '- **Problem:** Moving humans with Doppler shifts $|\\Delta f_d| > 25\\,\\text{Hz}$ and tight obstacle clearances can cause collisions or A* grid dead-ends.',
-        '- **Solution:** Combine an 8-connected A* planner over an inflated occupancy grid with repulsive potential steering and closest-point-on-segment collision projection for rover ($r_R = 0.52\\,\\text{m}$) and humans ($r_H = 0.35\\,\\text{m}$).',
-        '- **Boundary Conditions:** Enforce room bounds $|x| \\le 16\\,\\text{m}$, $|z| \\le 10\\,\\text{m}$, $0 \\le y \\le 4.2\\,\\text{m}$; block diagonal A* steps if either cardinal neighbor is occupied; snap blocked start/goal cells to the nearest free cell within radius $6$.',
+        '- **Problem:** Moving humans with Doppler shifts |Δf<sub>d</sub>| > 25 Hz and tight obstacle clearances can cause collisions or A* grid dead-ends.',
+        '- **Solution:** Combine an 8-connected A* planner over an inflated occupancy grid with repulsive potential steering and closest-point-on-segment collision projection for rover (r<sub>R</sub> = 0.52 m) and humans (r<sub>H</sub> = 0.35 m).',
+        '- **Boundary Conditions:** Enforce room bounds |x| ≤ 16 m, |z| ≤ 10 m, 0 ≤ y ≤ 4.2 m; block diagonal A* steps if either cardinal neighbor is occupied; snap blocked start/goal cells to the nearest free cell within radius 6.',
         '',
         '### 5.6 Voxel Reverberation Decay, Splat Capacity & Elevation Cutaway',
         '- **Problem:** Unbounded voxel/splat growth and 3D occlusion can clutter interior inspection and degrade rendering stability.',
-        '- **Solution:** Decay voxel energy via Eyring $\\text{RT}_{60}$, cap splat count at $1400$ with spatial deduplication for static/glass/NLOS splats and $5.0\\,\\text{s}$ TTL recycling for dynamic splats, and apply horizontal slice elevation culling.',
-        '- **Boundary Conditions:** Clamp $0.02 \\le \\bar{\\alpha} \\le 0.95$ so $\\ln(1 - \\bar{\\alpha}) < 0$; return index $-1$ for out-of-bounds voxels; hide splats and voxels with $y > Z_{\\text{slice}}$.'
+        '- **Solution:** Decay voxel energy via Eyring RT<sub>60</sub>, cap splat count at 1400 with spatial deduplication for static/glass/NLOS splats and 5.0 s TTL recycling for dynamic splats, and apply horizontal slice elevation culling.',
+        '- **Boundary Conditions:** Clamp 0.02 ≤ ᾱ ≤ 0.95 so ln(1 − ᾱ) < 0; return index −1 for out-of-bounds voxels; hide splats and voxels with y > Z<sub>slice</sub>.'
       ].join('\n');
       const blob = new Blob([mdText], { type: 'text/markdown;charset=utf-8' });
       const url = URL.createObjectURL(blob);

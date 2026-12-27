@@ -53,6 +53,7 @@ Current versions, all on the **[project website](https://band72.github.io/Acoust
 
 | Folder | Contents |
 |---|---|
+| [`radar_sar_suite/`](radar_sar_suite/) | **Radar SAR Suite**: turns a slider scan from an AWR2243 radar into a focused image and compares it with surveyed points. Runs on your computer and opens in your browser: `python -m radar_sar_suite`. Tested on simulated recordings only |
 | [`code/python/`](code/python/) | Command-line tools, field display and radar capture reader |
 | [`simulations/`](simulations/) | Browser simulators and radar setup scripts |
 | [`paper/`](paper/README.md) | Papers, worked solutions and hardware guides |
@@ -89,7 +90,7 @@ See the [paper folder index](paper/README.md) for everything.
 | [`papers/Wave_Space_Acoustic_Civil_Surveying_Complete_Monograph.pdf`](paper/papers/Wave_Space_Acoustic_Civil_Surveying_Complete_Monograph.pdf) | Complete monograph on wave-space acoustic civil surveying |
 | [`hardware/Field_Calibration_and_Commissioning_Checklist.pdf`](paper/hardware/Field_Calibration_and_Commissioning_Checklist.pdf) | Field calibration & commissioning checklist |
 | [`hardware/DIY_mmWave_SAR_LevelSet_Mapping_Package.pdf`](paper/hardware/DIY_mmWave_SAR_LevelSet_Mapping_Package.pdf) | DIY mmWave SAR level-set mapping guide |
-| [`hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx`](paper/hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx) | Bill of materials and code reference for the ~\$680 DIY mmWave SAR rig |
+| [`hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx`](paper/hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx) | Bill of materials and code reference for the ~$680 DIY mmWave SAR rig |
 | [`archive/Complete_3D_Vector_Surveying_Compendium_and_Chat_Archive.pdf`](paper/archive/Complete_3D_Vector_Surveying_Compendium_and_Chat_Archive.pdf) | Full project compendium and development archive |
 
 ---
@@ -138,7 +139,7 @@ python code/python/radar_range.py bench_50ft.bin --distance-ft 50 --plot bench_5
 4. The radar adds a small constant delay. Measure it at one distance, then subtract it at the others with `--offset-mm`.
 5. To compare with the simulator, add `--scene park --checkpoints simulations/realistic_environments/measured_checkpoints.csv`.
 
-Run the tests with `python -m pytest code/python`.
+Run the tests with `python -m pytest code/python` and `python -m pytest radar_sar_suite/tests`.
 
 ## Dependencies
 
@@ -152,7 +153,7 @@ pip install -r requirements.txt
 - **Radar:** TI AWR2243BOOST + DCA1000EVM (77–80.5 GHz sweep, 3.17 GHz sampled, 4.7 cm range resolution)
 - **Compute:** NVIDIA Jetson Orin Nano (FP16 / TensorRT)
 - **GNSS/IMU:** ArduSimple simpleRTK3B (RTK-fixed)
-- **Approximate BOM:** ~\$680
+- **Approximate BOM:** ~$680
 
 ## License
 

@@ -26,7 +26,7 @@ A complete open-source toolkit for sub-inch civil-engineering terrain surveying 
 | **M0** Software runs cleanly | Every command-line mode runs from a fresh install, checked automatically | 2 of 6 | 🟡 In progress |
 | **M1** Theory corrected | Signal-strength calculations and worked problems pass tests | 0 of 6 | ⚪ Not started |
 | **M2** Fair simulation benchmark | The model reconstructs terrain it has not seen before | 0 of 4 | ⚪ Not started |
-| **M3** Bench tests | First real radar range errors, at three or more distances | 0 of 5 | ⚪ Not started |
+| **M3** Bench tests | First real radar range errors, at three or more distances | 2 of 6 | 🟡 In progress |
 | **M4** Moving radar scan | Image sharpness measured and compared with theory | 0 of 3 | ⚪ Not started |
 | **M5** Field survey | Real error against points surveyed with a total station | 0 of 3 | ⚪ Not started |
 | **M6** Data and results published | Every reported number traces to a data file and a script | 0 of 5 | ⚪ Not started |
@@ -74,6 +74,7 @@ Last updated: December 27, 2026. See the **[roadmap](ROADMAP.md)** for the full 
 | `jetson_field_surveying_hud.py` | ROS 2 / MAVLink RTK field application with live Three.js 3D operator HUD, ArduSimple simpleRTK3B GNSS/IMU ingestion, and rolling DXF stream writer |
 | `realtime_vector_engine.py` | GPU adaptive quadtree + dual contouring QEF vector surface engine with incremental spatial tile caching and async DXF streaming |
 | `awr2243_79ghz_4ghz_bw.lua` | TI mmWave Studio Lua config for AWR2243BOOST + DCA1000EVM — 77–81 GHz full 4.0 GHz bandwidth with external 1PPS/GPS hardware triggering |
+| `awr2243_100ft_bench.lua` | TI mmWave Studio Lua config for the 100 ft bench test: 3.5 GHz sampled, 140 ft maximum range. Not yet run on hardware |
 
 ### `paper/` — Research & Documentation
 | File | Description |
@@ -122,6 +123,23 @@ python simulations/jetson_field_surveying_hud.py --serial-port /dev/ttyTHS1 --ba
 # Live field: MAVLink UDP from flight/rover controller
 python simulations/jetson_field_surveying_hud.py --mavlink udp:0.0.0.0:14550 --port 8080
 ```
+
+## Radar Bench Test
+
+Measures the range to a corner reflector. The script is tested on simulated captures only, not yet on a real radar.
+
+1. Tape or survey the distance from the radar to the reflector.
+2. Edit the settings at the top of `simulations/awr2243_100ft_bench.lua` and run it in mmWave Studio. Use a new file name for each distance.
+3. Read each capture:
+
+```bash
+python code/python/radar_range.py bench_50ft.bin --distance-ft 50 --plot bench_50ft.png
+```
+
+4. The radar adds a small constant delay. Measure it at one distance, then subtract it at the others with `--offset-mm`.
+5. To compare with the simulator, add `--scene park --checkpoints simulations/realistic_environments/measured_checkpoints.csv`.
+
+Run the tests with `python -m pytest code/python/test_radar_range.py`.
 
 ## Dependencies
 

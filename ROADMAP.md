@@ -24,7 +24,7 @@ flowchart LR
 | **M0** Repo runs cleanly | Every CLI mode runs from a fresh install, checked by CI | _set_ | ◐ In progress |
 | **M1** Theory corrected | Link budget and worked problems pass unit tests | _set_ | ☐ Not started |
 | **M2** Honest simulation benchmark | The model reconstructs terrain it has no prior knowledge of | _set_ | ☐ Not started |
-| **M3** Static bench data | Reflector range error reported at 3 or more distances, raw data archived | _set_ | ☐ Not started |
+| **M3** Static bench data | Reflector range error reported at 3 or more distances, raw data archived | _set_ | ◐ In progress |
 | **M4** Moving SAR pass | Focused reflector width measured and compared with theory | _set_ | ☐ Not started |
 | **M5** Field survey | Error against total-station checkpoints reported | _set_ | ☐ Not started |
 | **M6** Data & Results published | Every reported number traces to a file and a script | _set_ | ☐ Not started |
@@ -53,11 +53,12 @@ Priority: **P1** blocks a milestone, **P2** is important, **P3** is cleanup.
 | ☐ | 2.2 | Train on simulated echoes, not on the true elevations | M2 | P1 | 2.1 |
 | ☐ | 2.3 | Test on terrain the model has not seen, over several random seeds | M2 | P1 | 2.2 |
 | ☐ | 2.4 | Compare against a simple baseline and against each sensor alone | M2 | P1 | 2.3 |
-| ☐ | 3.1 | Add a DCA1000 capture reader and range-FFT script to `code/python/` | M3 | P1 | 0.4 |
-| ☐ | 3.2 | Add a radar profile that reaches 100 ft; the current one stops at 19.2 m (63 ft) | M3 | P1 | – |
+| ☑ | 3.1 | Add a DCA1000 capture reader and range-FFT script to `code/python/` | M3 | P1 | 0.4 |
+| ☑ | 3.2 | Add a radar profile that reaches 100 ft (`awr2243_100ft_bench.lua`, not yet run on hardware) | M3 | P1 | – |
 | ☐ | 3.3 | Complete Steps 1–3 of the calibration checklist | M3 | P1 | – |
 | ☐ | 3.4 | Measure a corner reflector at 25, 50 and 100 ft, with 30 or more captures each | M3 | P1 | 3.1–3.3 |
 | ☐ | 3.5 | Measure acoustic SNR against range, logging temperature and humidity | M3 | P2 | 1.2 |
+| ☐ | 3.6 | Fix `awr2243_79ghz_4ghz_bw.lua`: `ProfileConfig` has 16 values instead of 18, the ramp ends at 81.32 GHz (limit 81), and the data settings are for a two-lane chip | M3 | P1 | – |
 | ☐ | 4.1 | Do a rail or slider SAR pass before any vehicle pass | M4 | P1 | 3.4 |
 | ☐ | 4.2 | Implement backprojection and autofocus; report focused width | M4 | P1 | 4.1 |
 | ☐ | 4.3 | Repeat on a moving rover and quantify the position-error penalty | M4 | P2 | 4.2 |

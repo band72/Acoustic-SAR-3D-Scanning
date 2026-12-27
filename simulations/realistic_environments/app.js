@@ -29,8 +29,9 @@
 <h2>Conditions</h2>${group('time', times, 'day')}${slider('vis', indoor ? 'Smoke visibility' : 'Fog visibility', 1, 3.3, 0.05, 3.3)}${indoor ? '' : slider('rain', 'Rain', 0, 50, 1, 0)}${slider('temp', 'Air temperature', -10, 40, 1, sim.env.tempC)}${slider('rh', 'Humidity', 10, 100, 5, sim.env.rh)}
 <h2>Camera</h2><label class="ck"><input type="checkbox" id="mv" checked>Combine views while driving</label>
 <h2>Radar</h2>${slider('ap', 'Synthetic aperture', 0.2, 4, 0.1, 1)}${slider('mo', 'Uncorrected motion', 0, 1, 0.05, 0.2)}<p id="focus"></p>
+<h2>Real test results</h2><div class="row"><button id="realload">Load check points (CSV)</button><button id="realtpl">Blank CSV</button></div><input type="file" id="realfile" accept=".csv,text/csv" hidden><p id="realnote" role="status">None loaded. The numbers in brackets will show real minus simulated, in cm.</p>
 <h2>Export</h2><div class="row"><button id="csv">CSV with true positions</button><button id="ply">PLY point cloud</button></div>
-<p id="note">All readings are simulated. The model values are assumptions listed in README.md.</p>`;
+<p id="note">All readings are simulated, except the rows marked Real. The model values are assumptions listed in README.md.</p>`;
 
     // Points: a ring buffer, so memory stays fixed on long runs
     const pos = new Float32Array(MAX * 3), col = new Float32Array(MAX * 3), geo = new T.BufferGeometry(), store = new Array(MAX); let head = 0, count = 0;
@@ -76,7 +77,24 @@
     $('#ply').onclick = () => { refine(); const L = ['ply', 'format ascii 1.0', 'comment SIMULATED DATA, z up', `element vertex ${count}`, 'property float x', 'property float y', 'property float z', 'property uchar red', 'property uchar green', 'property uchar blue', 'end_header']; for (let i = 0; i < count; i++) { const p = store[i]; L.push(`${p.x.toFixed(3)} ${(-p.z).toFixed(3)} ${p.y.toFixed(3)} ${[0, 1, 2].map(k => Math.round(255 * Math.min(1, col[i * 3 + k]))).join(' ')}`); } save(`simulated_${id}_seed${sim.seed}.ply`, L.join('\n') + '\n'); };
 
     const cm = v => isFinite(v) ? (v * 100).toFixed(1) + ' cm' : '–';
-    function table() { const r = sim.summary(); $('#data').innerHTML = `<table><caption>Simulated error against the true scene, after ${sim.time.toFixed(0)} s and ${sim.s.toFixed(0)} m</caption><thead><tr><th>Sensor</th><th>Points</th><th>Returns</th><th>Range error</th><th>Position error</th><th>95% within</th><th>Error up to 10 m</th><th>Ghosts</th></tr></thead><tbody>${Object.entries(r).map(([k, v]) => `<tr><td>${P.SENSORS[k].name}</td><td>${v.points.toLocaleString('en')}</td><td>${v.shots ? (v.detect * 100).toFixed(0) + '%' : '–'}</td><td>${cm(v.rangeRmse)}</td><td>${cm(v.rmse)}</td><td>${v.p95 ? (v.p95 * 100).toFixed(0) + ' cm' : '–'}</td><td>${cm(v.near)}</td><td>${v.ghost.toLocaleString('en')}</td></tr>`).join('')}</tbody></table>`; }
+    // Real results: measured_checkpoints.csv when served from a website, or a file the user picks
+    let real = {};
+    const showReal = (text, name) => {
+      const msg = $('#realnote');
+      try { const m = window.SimMeasured.parse(text); real = window.SimMeasured.summarize(m.rows, id); const n = Object.values(real).reduce((s, v) => s + v.points, 0);
+        msg.textContent = (n ? `${n} real check points for this scene, from ${name}.` : `No real check points for this scene in ${name} yet.`) + (m.errors.length ? ` Skipped ${m.errors.length} row${m.errors.length > 1 ? 's' : ''}: ${m.errors.slice(0, 3).join('; ')}${m.errors.length > 3 ? '; …' : ''}.` : ''); table();
+      } catch (e) { msg.textContent = `Could not read ${name}: ${e.message}. The table is unchanged.`; }
+    };
+    let picked = false;
+    $('#realfile').onchange = e => { const f = e.target.files[0]; if (!f) return; picked = true; f.text().then(t => showReal(t, f.name)); e.target.value = ''; };
+    $('#realload').onclick = () => $('#realfile').click();
+    $('#realtpl').onclick = () => save('measured_checkpoints.csv', window.SimMeasured.HEADER + '\n');
+    if (location.protocol.startsWith('http')) fetch('measured_checkpoints.csv').then(r => r.ok ? r.text() : null).then(t => { if (t && !picked) showReal(t, 'measured_checkpoints.csv'); }).catch(() => {});
+
+    const p95 = v => v > 0 ? (v * 100).toFixed(0) + ' cm' : '–';
+    const versus = (v, s, show) => { if (!isFinite(v)) return '–'; const d = (v - s) * 100; return show(v) + (isFinite(d) ? ` <small>(${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(show === p95 ? 0 : 1)})</small>` : ''); };
+    const realRow = (m, v) => m ? `<tr class="real"><td>Real</td><td>${m.points.toLocaleString('en')}</td><td>–</td><td>${versus(m.rangeRmse, v.rangeRmse, cm)}</td><td>${versus(m.rmse, v.rmse, cm)}</td><td>${versus(m.p95, v.p95, p95)}</td><td>${versus(m.near, v.near, cm)}</td><td>–</td></tr>` : '<tr class="real none"><td>Real</td><td colspan="7">not measured yet</td></tr>';
+    function table() { const r = sim.summary(); $('#data').innerHTML = `<table><caption>Simulated error after ${sim.time.toFixed(0)} s and ${sim.s.toFixed(0)} m, with real test results below each sensor</caption><thead><tr><th>Sensor</th><th>Points</th><th>Returns</th><th>Range error</th><th>Position error</th><th>95% within</th><th>Error up to 10 m</th><th>Ghosts</th></tr></thead><tbody>${Object.entries(r).map(([k, v]) => `<tr><td>${P.SENSORS[k].name}, simulated</td><td>${v.points.toLocaleString('en')}</td><td>${v.shots ? (v.detect * 100).toFixed(0) + '%' : '–'}</td><td>${cm(v.rangeRmse)}</td><td>${cm(v.rmse)}</td><td>${p95(v.p95)}</td><td>${cm(v.near)}</td><td>${v.ghost.toLocaleString('en')}</td></tr>${realRow(real[k], v)}`).join('')}</tbody></table>`; }
 
     const resize = () => view.resize(innerWidth, innerHeight); addEventListener('resize', resize); resize();
     const step = dt => { const s0 = sim.s; sim.stepPose(dt); S.stepMovers(dt, sim.pose); st.moved += sim.s - s0; push(sim.scan(dt)); };

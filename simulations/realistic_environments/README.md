@@ -41,6 +41,26 @@ Open [index.html](index.html) in a browser to choose one. The pages need an inte
 - Small decoration is drawn but not scanned: grass tufts, awnings, signs and everything outside the survey area.
 - Echoes that bounce more than once are not modeled. The LiDAR model leaves out false returns from fog, so its fog results are optimistic.
 
+## Compare with real tests
+
+The results table has a **Real** row under each simulated sensor. It says "not measured yet" until you add check points. The number in brackets is real minus simulated, in cm.
+
+1. Survey fixed check points with a total station. Record the same points with each sensor.
+2. Add one row per sensor and point to `measured_checkpoints.csv`, in meters.
+3. Publish that file with the site, or choose **Load check points (CSV)** on a page. Pages opened straight from disk need the button each time.
+
+| Column | Meaning |
+|---|---|
+| `scene`, `sensor` | `forest`, `park`, `city` or `office`; `lidar`, `radar`, `acoustic` or `camera` |
+| `date`, `point_id`, `notes` | For your records |
+| `ref_x_m`, `ref_y_m`, `ref_z_m` | Surveyed position |
+| `meas_x_m`, `meas_y_m`, `meas_z_m` | Position from the sensor, in the same coordinate system |
+| `ref_range_m`, `meas_range_m` | True and measured distance from the sensor |
+
+Fill in the coordinates, the ranges or both. A bench test needs only the ranges. "Error up to 10 m" needs both. Incomplete rows are skipped and listed on the page.
+
+The error formulas match the simulator's, but the points differ: check points are chosen targets, while the simulator scores every surface it hits. Set the page's conditions to match the test day, and use at least 20 check points per sensor.
+
 ## Check the model
 
 ```bash
@@ -52,4 +72,4 @@ This tests the physics against known values, compares the fast ray tracer with a
 
 ## Files
 
-`physics.js` holds the sensors and ray tracing, `scenes.js` the layouts, `render.js` the graphics and `app.js` the controls. In exported CSV files y is up; in PLY files z is up.
+`physics.js` holds the sensors and ray tracing, `scenes.js` the layouts, `render.js` the graphics, `measured.js` the real-test calculations and `app.js` the controls. In exported CSV files y is up; in PLY files z is up.

@@ -29,6 +29,12 @@ const { execFile } = require('child_process');
   for (let i = 0; i < n; i++) { let g = 0; if (i) g += y[i] - y[i - 1]; if (i < 100) g += y[i] - y[i + 1]; for (const [k, z, v] of abs) if (k === i) g += (y[i] - z) / v; for (const [a, b, z, v] of rel) { if (a === i) g -= (y[b] - y[a] - z) / v; if (b === i) g += (y[b] - y[a] - z) / v; } worst = Math.max(worst, Math.abs(g)); }
   check('adjustment with loop closure is a least-squares minimum', worst < 1e-3, worst.toExponential(1));
 }
+{ // real check points, using made-up numbers with known answers
+  const M = require('./measured.js'), f = M.parse(M.HEADER + '\r\nforest,,radar,a,0,0,0,0.03,0.04,0,5,5.02,"x, y"\r\nforest,,radar,b,1,1,1,1,1,1.12,20,19.98,\nforest,,radar,c,,,,,,,30,30.02,\npark,,lidar,d,0,0,0,1,0,0,,,\nforest,,radar,e,0,0,,1,0,0,,,\nforest,,sonar,f,0,0,0,1,0,0,,,\n'), r = M.summarize(f.rows, 'forest').radar;
+  check('real check points give the known errors', r.points === 3 && near(r.rmse, Math.sqrt((0.0025 + 0.0144) / 2), 1e-9) && near(r.near, 0.05, 1e-9) && near(r.p95, 0.12, 1e-9) && near(r.rangeRmse, 0.02, 1e-9));
+  check('bad check-point rows are reported, other scenes kept apart', f.errors.length === 2 && !M.summarize(f.rows, 'forest').lidar && M.summarize(f.rows, 'park').lidar.points === 1, f.errors.join('; '));
+  const real = M.parse(require('fs').readFileSync(__dirname + '/measured_checkpoints.csv', 'utf8')); check('measured_checkpoints.csv is readable', !real.errors.length, `${real.rows.length} real check points`);
+}
 const rows = [];
 function layoutChecks(id) {
   const S = SCENES[id](), W = new P.World(S);

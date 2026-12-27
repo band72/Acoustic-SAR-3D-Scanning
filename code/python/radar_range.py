@@ -39,6 +39,7 @@ class Profile:
     sample_rate: float  # Hz
     samples: int
     chirps: int
+    first_sample_hz: float  # transmit frequency when sampling starts
 
     @property
     def frame_bytes(self) -> int:
@@ -55,11 +56,12 @@ def read_profile(path: str) -> Profile:
     """Read the "NAME = number" lines of the Lua script used for the capture."""
     with open(path, encoding="utf-8") as f:
         values = dict(re.findall(r"^([A-Z_]+)\s*=\s*([\d.]+)", f.read(), re.M))
-    missing = {"SLOPE_MHZ_US", "SAMPLE_KSPS", "ADC_SAMPLES", "CHIRPS"} - values.keys()
+    missing = {"SLOPE_MHZ_US", "SAMPLE_KSPS", "ADC_SAMPLES", "CHIRPS", "START_GHZ", "ADC_START_US"} - values.keys()
     if missing:
         raise ValueError(f"{path} does not set {', '.join(sorted(missing))}")
     slope = round(float(values["SLOPE_MHZ_US"]) * 1e12 / SLOPE_STEP) * SLOPE_STEP
-    return Profile(slope, float(values["SAMPLE_KSPS"]) * 1e3, int(values["ADC_SAMPLES"]), int(values["CHIRPS"]))
+    return Profile(slope, float(values["SAMPLE_KSPS"]) * 1e3, int(values["ADC_SAMPLES"]), int(values["CHIRPS"]),
+                   float(values["START_GHZ"]) * 1e9 + slope * float(values["ADC_START_US"]) * 1e-6)
 
 
 def open_capture(path: str, p: Profile) -> np.ndarray:

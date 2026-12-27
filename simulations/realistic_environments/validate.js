@@ -88,7 +88,7 @@ const job = (id, cond) => new Promise(res => execFile(process.execPath, [__filen
   const ids = Object.keys(SCENES), conds = ['clear', 'dark + fog', 'no survey', 'loops only', 'control only', 'ideal RTK', 'weak RTK'];
   for (const out of await Promise.all(ids.map(id => job(id, 'layout')))) process.stdout.write(out.split('\n').filter(l => /^(ok|FAIL) +(forest|park|city|office)/.test(l)).join('\n') + '\n');
   const runs = ids.flatMap(id => conds.filter(c => id !== 'office' ? c !== 'weak RTK' || id !== 'park' : !c.includes('RTK')).map(c => [id, c]));
-  const res = new Array(runs.length), workers = Math.max(1, require('os').cpus().length - 3); let next = 0;
+  const res = new Array(runs.length), cpus = require('os').cpus().length, workers = process.env.CI ? cpus : Math.max(1, cpus - 3); let next = 0;
   await Promise.all(Array.from({ length: workers }, async () => { while (next < runs.length) { const i = next++; res[i] = await job(...runs[i]); } }));
   for (const r of res) { const i = r.indexOf('[['); if (i >= 0) rows.push(...JSON.parse(r.slice(i))); }
   check('every scene produced statistics', rows.length === runs.length * 4, rows.length + ' rows');

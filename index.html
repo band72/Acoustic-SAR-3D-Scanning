@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acoustic SAR 3D Scanning</title>
+<meta name="description" content="3D surveying with ultrasonic sound, 79 GHz radar and cameras. Simulations and theory; no real sensor measurements yet.">
+<style>
+body{margin:0;background:#1b1e1c;color:#eceee8;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:36px 20px}
+h1{font-size:28px;line-height:1.25;margin:0 0 6px}
+h2{font-size:22px;margin:44px 0 4px}
+h3{font-size:18px;margin:10px 0 2px}
+p{color:#b4bab0;margin:0 0 10px;max-width:65ch}
+a{color:#f0a63a}
+a:focus-visible{outline:2px solid #f0a63a;outline-offset:4px;border-radius:2px}
+nav{display:flex;flex-wrap:wrap;gap:4px 20px;margin:18px 0 0}nav a{padding:6px 0}
+.status{border:1px solid #f0a63a;border-radius:6px;padding:12px 16px;margin:18px 0 0;color:#eceee8;max-width:none}
+.cards{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:28px 24px}
+.scenes{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.cards li{position:relative}.cards p{margin:0}
+.cards img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;display:block;border-radius:6px}
+.cards a{color:inherit;text-decoration:none}.cards a::after{content:"";position:absolute;inset:0;border-radius:6px}
+.cards a:hover{text-decoration:underline}.cards a:focus-visible{outline:none}.cards a:focus-visible::after{outline:2px solid #f0a63a;outline-offset:4px}
+pre{background:#262a27;border-radius:6px;padding:12px 16px;overflow-x:auto;margin:0 0 10px}
+.links{padding-left:20px;margin:10px 0 0}.links li{margin:6px 0;color:#b4bab0}
+</style>
+</head>
+<body>
+<main>
+<h1>Acoustic SAR 3D Scanning</h1>
+<p>This project studies how a small rover could survey terrain, streets and rooms in 3D by combining ultrasonic sound, 79 GHz radar (SAR) and cameras instead of LiDAR.</p>
+<p class="status"><strong>Status: simulation and theory.</strong> There are no real sensor measurements yet. Every accuracy figure in the project is a design target or a simulation result.</p>
+<nav aria-label="Sections">
+<a href="#scenes">Realistic scenes</a><a href="#simulators">Other simulators</a><a href="#paper">Paper</a><a href="#more">Roadmap and archive</a><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning">GitHub</a>
+</nav>
+
+<h2 id="scenes">Realistic scanning simulations</h2>
+<p>Start here. A survey rover drives through four places, and each page compares what the sensors measure with what is really there. The <a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/blob/main/simulations/realistic_environments/README.md">sensor models and their limits</a> are described on GitHub.</p>
+<ul class="cards scenes">
+<li><img src="simulations/realistic_environments/previews/forest.jpg" alt="Survey rover on a woodland trail among tall trees" width="1280" height="720"><h3><a href="simulations/realistic_environments/forest.html">Forest</a></h3><p>Uneven woodland trail with 330 trees, undergrowth, logs and rocks.</p></li>
+<li><img src="simulations/realistic_environments/previews/park.jpg" alt="Survey rover on a park path between lawns, with a pond ahead" width="1280" height="720"><h3><a href="simulations/realistic_environments/park.html">Park</a></h3><p>Lawns, a pond, paths, a playground and people walking.</p></li>
+<li><img src="simulations/realistic_environments/previews/city.jpg" alt="Survey rover on a city sidewalk beside shops and parked cars" width="1280" height="720" loading=lazy><h3><a href="simulations/realistic_environments/city.html">City street</a></h3><p>A signalled junction with shops, parked cars, traffic and pedestrians.</p></li>
+<li><img src="simulations/realistic_environments/previews/office_warehouse.jpg" alt="Survey rover in a warehouse beside racks of boxes" width="1280" height="720" loading=lazy><h3><a href="simulations/realistic_environments/office_warehouse.html">Office and warehouse</a></h3><p>Glass meeting rooms and desks, joined to a racked warehouse with a forklift.</p></li>
+</ul>
+
+<h2 id="simulators">Other simulators</h2>
+<p>Earlier studies of single topics, in their current versions. They use simpler models than the four scenes above. They are laid out for a computer screen.</p>
+<ul class="cards">
+<li><img src="docs/previews/indoor-mapping-r3.jpg" alt="Rover mapping a room, with colored points along the walls and an echo graph" width="640" height="360" loading=lazy><h3><a href="simulations/3d_acoustic_voxel_gaussian_splat_simulation_r3.html">Indoor mapping with sound, radar and camera (r3)</a></h3><p>A rover maps a 100 ft space. Switch each sensor and wave effect on or off.</p></li>
+<li><img src="docs/previews/ccet-gfb-v8.1.jpg" alt="Rover following a planned path through rooms, with a sound-level heatmap" width="640" height="360" loading=lazy><h3><a href="simulations/ccet_gfb_v8.1_3d_wave_physics_slam_simulation.html">Indoor wave physics and path planning (CCET-GFB v8.1)</a></h3><p>Echoes bend in warm air and scatter off walls while the rover plans its route. The page header says v8.</p></li>
+<li><img src="docs/previews/air-attenuation-v13.jpg" alt="Sound pulse lighting up a room that holds a sphere, cylinder, cube and prism" width="640" height="360" loading=lazy><h3><a href="simulations/3d_air_voxel_acoustic_attenuation_simulator_v13.html">Sound loss in air (v13)</a></h3><p>Shows how a sound pulse weakens with distance, humidity, temperature and smoke.</p></li>
+<li><img src="docs/previews/street-survey-v10.jpg" alt="Cross-section of a street with ditches and houses, and a scanning beam reaching one house" width="640" height="360" loading=lazy><h3><a href="simulations/air_voxel_attenuation_simulator_street_survey_v10%20%283%29.html">Street survey (v10)</a></h3><p>A cross-section of a street with houses, ditches and driveways, scanned by sound and a 4K camera.</p></li>
+<li><img src="docs/previews/visuo-acoustic-v6.jpg" alt="Plan view of a building and parking lot with mapped walls and cars" width="640" height="360" loading=lazy><h3><a href="simulations/visuo_acoustic_3dgs_simulator-v6.html">Building and parking lot, plan view (v6)</a></h3><p>Steer a robot indoors and outdoors and watch the map build up from above.</p></li>
+<li><img src="docs/previews/through-wall.jpg" alt="Block of blue and yellow cells showing the sound field behind a wall" width="640" height="360" loading=lazy><h3><a href="simulations/gemini-code-1796262347775.html">Sensing through a wall</a></h3><p>Low-frequency sound passes through a wall. Change the wall material and thickness.</p></li>
+<li><img src="docs/previews/survey-em-lab.jpg" alt="Cloud of colored cells beside a radar image and a signal graph" width="640" height="360" loading=lazy><h3><a href="simulations/phase_1_coherent_phasor_fresnel_core.html">SAR survey and radio wave lab</a></h3><p>Forms a radar image of a room, with control points and a view of energy in the air.</p></li>
+<li><img src="docs/previews/sar-voxel-chamber.jpg" alt="Chamber filled with colored cells beside a focused radar image" width="640" height="360" loading=lazy><h3><a href="simulations/sar_volumetric_voxel_2d_3d_gaussian_splatting_simulation.html">SAR voxel chamber</a></h3><p>A radar scans a closed chamber. Compare indoor, outdoor, smoke, fog and forest settings.</p></li>
+</ul>
+
+<h2 id="paper">Paper</h2>
+<ul class="links">
+<li><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/blob/main/paper/MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md">Master technical paper</a>: equations, wave physics and worked problems</li>
+<li><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/blob/main/paper/notes/SEMINAR_SIMPLE_CONCEPTS.md">Seminar guide</a>: the main ideas in plain language</li>
+<li><a href="simulations/printable_paper_for_pdf_export.html">Indoor simulation mechanics</a>: a short printable paper with worked problems</li>
+<li><a href="paper/references/lidar_factor_graph.html">LiDAR factor graph demo</a>: how loop closure corrects drift</li>
+<li><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/blob/main/paper/README.md">All papers, worked solutions and hardware guides</a></li>
+</ul>
+
+<h2 id="more">Roadmap and archive</h2>
+<ul class="links">
+<li><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/blob/main/ROADMAP.md">Roadmap</a>: what is done and what comes next</li>
+<li><a href="simulations/archive/">Simulator archive</a>: 23 earlier versions, still working</li>
+<li><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning">Source code on GitHub</a></li>
+</ul>
+</main>
+</body>
+</html>

@@ -10,7 +10,6 @@ import radar_range as rr
 
 P = rr.read_profile(rr.DEFAULT_PROFILE)
 C = rr.SPEED_OF_LIGHT / 1.0003
-START_HZ = 77e9 + P.slope * 6e-6
 
 
 def capture(path, targets, frames=2, noise=40.0, seed=1):
@@ -18,7 +17,7 @@ def capture(path, targets, frames=2, noise=40.0, seed=1):
     rng, t = np.random.default_rng(seed), np.arange(P.samples) / P.sample_rate
     raw = np.empty((frames, P.chirps, P.samples, 8))
     for rx in range(4):
-        beat = sum(a * np.exp(2j * np.pi * (START_HZ + P.slope * t) * 2 * r / C + 1j * rx) for r, a in targets)
+        beat = sum(a * np.exp(2j * np.pi * (P.first_sample_hz + P.slope * t) * 2 * r / C + 1j * rx) for r, a in targets)
         raw[..., rx], raw[..., rx + 4] = beat.real, beat.imag
     raw += rng.normal(0, noise, raw.shape)
     np.clip(np.round(raw), -32768, 32767).astype("<i2").tofile(path)
@@ -28,7 +27,8 @@ def capture(path, targets, frames=2, noise=40.0, seed=1):
 def test_profile_reaches_100_ft_within_chip_limits():
     text = dict(re.findall(r"^([A-Z_]+)\s*=\s*([\d.]+)", open(rr.DEFAULT_PROFILE).read(), re.M))
     assert 0.9 * P.max_range(C) > 30.48 + 1
-    assert float(text["START_GHZ"]) + P.slope * float(text["RAMP_END_US"]) * 1e-15 < 81
+    assert float(text["START_GHZ"]) + P.slope * float(text["RAMP_END_US"]) * 1e-15 < 80.5
+    assert "RfLdoBypassConfig(0x3)" in open(rr.DEFAULT_PROFILE).read()
     assert float(text["ADC_START_US"]) + P.samples / P.sample_rate * 1e6 < float(text["RAMP_END_US"])
     assert P.samples * 4 * rr.NUM_RX <= 16384
     assert abs(P.slope / 1e12 - float(text["SLOPE_MHZ_US"])) < 1e-3

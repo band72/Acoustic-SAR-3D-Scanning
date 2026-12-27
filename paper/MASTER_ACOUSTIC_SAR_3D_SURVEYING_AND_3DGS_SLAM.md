@@ -9,7 +9,7 @@
 
 Conventional 3D mobile mapping and SLAM pipelines suffer from complementary physical blind spots: optical LiDAR and visual SLAM fail on **transparent glass, mirrors, featureless corridors, smoke, fog, and darkness**, while standalone airborne acoustics suffers from **177.56 ms round-trip latency at 100 ft (30.48 m)**, **ISO 9613-1 atmospheric absorption**, and **wide beam divergence**. Meanwhile, brute-force point-cloud meshing wastes compute decimating flat terrain before slicing CAD contours.
 
-This master paper unifies the repository's research across **100 ft Airborne Acoustic-Visual 3D Gaussian Splatting SLAM**, **Sub-Millisecond $T_{tx}/T_{rx}$ Cubic-Spline Synchronization**, **Wave-Space Direct-to-Contour Mumford-Shah Level-Set Inversion**, and **77–81 GHz mmWave SAR** into a single rigorous mathematical and engineering reference—accompanied by **12 complete worked numerical problems** that match the live physics engine in [`simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html`](../simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html).
+This master paper unifies the repository's research across **100 ft Airborne Acoustic-Visual 3D Gaussian Splatting SLAM**, **Sub-Millisecond $T_{tx}/T_{rx}$ Cubic-Spline Synchronization**, **Wave-Space Direct-to-Contour Mumford-Shah Level-Set Inversion**, and **77–81 GHz mmWave SAR** into a single rigorous mathematical and engineering reference—accompanied by **12 complete worked numerical problems** that match the live physics engine in [`simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html`](../simulations/archive/3d_acoustic_voxel_gaussian_splat_simulation_r1.html).
 
 ---
 
@@ -19,7 +19,7 @@ This master paper unifies the repository's research across **100 ft Airborne Aco
 |---|---|---|
 | **Near-Ultrasonic Phased Array** | 16-element Rx + LFM Tx ($f_c = 21\text{ kHz}$, $B = 6\text{ kHz}$, $18\text{–}24\text{ kHz}$, $T_p = 15\text{ ms}$) | 100 ft (30.48 m) metric ranging, NLOS 2nd-bounce, material $\rho(\omega)$, Doppler $\Delta f_d$, Acoustic Flash fallback |
 | **Visual-Inertial Front-End** | 60 Hz RGB-VIO / ZED 2i stereo + 200 Hz IMU (1PPS hardware-disciplined) | High-resolution visual gradient splitting ($112\times$ finer angular res.) & stereo bundle adjustment $d_{\text{vis}}$ |
-| **77–81 GHz mmWave SAR** | TI AWR2243BOOST + DCA1000EVM ($B_c = 4\text{ GHz}$, 1PPS GPS triggered) | All-weather 5–15 mm @ 100 ft mapping through dense fog, smoke, and airborne dust |
+| **77–81 GHz mmWave SAR** | TI AWR2243BOOST + DCA1000EVM (chip band 77–81 GHz, $B_c = 4\text{ GHz}$ theoretical; usable only below 80.5 GHz per TI errata SWRZ090C, ANA#53; project profiles sample $3.17\text{ GHz}$ moving / $3.15\text{ GHz}$ bench; 1PPS GPS triggered) | All-weather 5–15 mm @ 100 ft mapping through dense fog, smoke, and airborne dust |
 | **RTK GNSS/IMU** | ArduSimple simpleRTK3B dual-antenna (1.000 m baseline) | Millimeter-level phase coherence & global ENU pose |
 | **Edge Compute** | NVIDIA Jetson Orin Nano (FP16 / TensorRT) | Real-time 60 Hz tracking, 10 Hz 3DGS mapping, and async `.DXF` vector streaming |
 
@@ -174,7 +174,7 @@ For civil terrain surveying (buildings, ditches, culverts) without point clouds:
 
 ### 2.7 Camera-Guided Edge-Locked Neural SDF & QEF Dual Contouring
 
-To stream lightweight CAD vector surfaces instead of dense meshes (`simulations/realtime_vector_engine.py`), the continuous Neural Signed Distance Field $f_\theta(x) = \text{SDF}(x)$ is trained with a camera-guided edge-locking loss and extracted via **Adaptive Quadtree + Quadratic Error Function (QEF) Dual Contouring**:
+To stream lightweight CAD vector surfaces instead of dense meshes (`code/python/realtime_vector_engine.py`), the continuous Neural Signed Distance Field $f_\theta(x) = \text{SDF}(x)$ is trained with a camera-guided edge-locking loss and extracted via **Adaptive Quadtree + Quadratic Error Function (QEF) Dual Contouring**:
 
 $$
 E_{\text{QEF}}(v) = \sum_{k} \left( n_k \cdot (v - p_k) \right)^2 + \lambda_{\text{reg}} \lVert v - \bar{p} \rVert^2
@@ -218,7 +218,7 @@ $$
 ---
 
 ### Problem 2: 100 ft Acoustic Link Budget (21 kHz, 15 ms LFM, 16-ch Rx)
-**Given:** $\text{SL} = 115\text{ dB}$, $R = 30.48\text{ m}$, $\text{TL}_{\text{abs}} = 20.42\text{ dB}$ (ISO 9613-1 @ 21 kHz, 50% RH), $\text{TS} = -10\text{ dB}$, $\text{NL} = 45\text{ dB}$, $B = 6000\text{ Hz}$, $T_p = 0.015\text{ s}$, $N_{\text{rx}} = 16$.  
+**Given:** $\text{SL} = 115\text{ dB}$, $R = 30.48\text{ m}$, $\alpha = 0.56536\text{ dB/m}$ (ISO 9613-1:1993 @ 21 kHz, 20 °C, 50% RH) so $\text{TL}_{\text{abs}} = \alpha \cdot 2R = 34.46\text{ dB}$, $\text{TS} = -10\text{ dB}$, $\text{NL} = 45\text{ dB}$, $B = 6000\text{ Hz}$, $T_p = 0.015\text{ s}$, $N_{\text{rx}} = 16$.  
 **Solution:**
 
 $$
@@ -236,14 +236,14 @@ G_{\text{bf}} = 10\log_{10}(16) = \mathbf{+12.04\text{ dB}}
 $$
 
 $$
-\text{SNR}_{\text{raw}} = 115 - 59.36 - 20.42 - 10 - 45 = \mathbf{-19.78\text{ dB}}
+\text{SNR}_{\text{raw}} = 115 - 59.36 - 34.46 - 10 - 45 = \mathbf{-33.82\text{ dB}}
 $$
 
 $$
-\text{SNR}_{\text{out}} = -19.78 + 19.54 + 12.04 = \mathbf{+11.80\text{ dB}}
+\text{SNR}_{\text{out}} = -33.82 + 19.54 + 12.04 = \mathbf{-2.24\text{ dB}}
 $$
 
-**Impact:** $+31.58\text{ dB}$ combined processing gain lifts a buried $-19.78\text{ dB}$ echo to $+11.80\text{ dB}$ for reliable 100 ft wall detection.
+**Impact:** $+31.58\text{ dB}$ combined processing gain lifts a buried $-33.82\text{ dB}$ echo only to $-2.24\text{ dB}$. The margin at 100 ft is negative, so this configuration does not give reliable 100 ft detection; $\text{SNR}_{\text{out}}$ is positive only up to about 29.2 m (95.7 ft).
 
 ---
 
@@ -348,11 +348,15 @@ $$
 ---
 
 ### Problem 9: 77–81 GHz mmWave SAR Range & Cross-Range Resolution at 100 ft
-**Given:** TI AWR2243BOOST ($f_0 = 79\text{ GHz}$, $\lambda = 3.797\text{ mm}$, $B_c = 4.0\text{ GHz}$), synthetic aperture $L_{\text{sa}} = 1.0\text{ m}$, range $R = 30.48\text{ m}$, speed of light $c_{\text{em}} = 3 \times 10^8\text{ m/s}$.  
+**Given:** TI AWR2243BOOST ($f_0 = 79\text{ GHz}$, $\lambda = 3.797\text{ mm}$, $B_c = 4.0\text{ GHz}$ theoretical for the full 77–81 GHz chip band; the project profiles stay below the usable limit of 80.5 GHz (TI errata SWRZ090C, ANA#53) and sample $3.17\text{ GHz}$ for the moving scan and $3.15\text{ GHz}$ for the bench test), synthetic aperture $L_{\text{sa}} = 1.0\text{ m}$, range $R = 30.48\text{ m}$, speed of light $c_{\text{em}} = 3 \times 10^8\text{ m/s}$.  
 **Solution:**
 
 $$
-\Delta R_{\text{radar}} = \frac{c_{\text{em}}}{2 B_c} = \frac{3 \times 10^8}{2(4.0 \times 10^9)} = 0.0375\text{ m} = \mathbf{3.75\text{ cm}}
+\Delta R_{\text{radar}} = \frac{c_{\text{em}}}{2 B_c} = \frac{3 \times 10^8}{2(4.0 \times 10^9)} = 0.0375\text{ m} = \mathbf{3.75\text{ cm}} \quad (\text{theoretical, full chip band})
+$$
+
+$$
+\Delta R_{\text{profile}} = \frac{3 \times 10^8}{2(3.17 \times 10^9)} = \mathbf{4.7\text{ cm}} \quad (\text{moving scan}), \qquad \frac{3 \times 10^8}{2(3.15 \times 10^9)} = \mathbf{4.8\text{ cm}} \quad (\text{bench test})
 $$
 
 $$
@@ -417,4 +421,4 @@ $$
 ## 4. Interactive Verification
 
 Launch the live 3D WebGL simulator implementing all six modules and equations above:  
-👉 **[100 ft Unified Visuo-Acoustic 3DGS-SLAM & Wave-Physics Simulator (r1)](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html)**
+👉 **[100 ft Unified Visuo-Acoustic 3DGS-SLAM & Wave-Physics Simulator (r1)](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/archive/3d_acoustic_voxel_gaussian_splat_simulation_r1.html)**

@@ -1,10 +1,10 @@
 """Visuo-Acoustic 3DGS-SLAM & mmWave SAR Wave-Physics Module.
 
 Implements the governing equations from:
-  - paper/unified_100ft_acoustic_visual_3dgs_slam_v2.pdf
-  - paper/acoustic_visual_sync_paper.pdf
-  - paper/Wave_Space_Acoustic_Civil_Surveying_Complete_Monograph.pdf
-  - paper/DIY_mmWave_SAR_LevelSet_Mapping_Package.pdf
+  - paper/papers/unified_100ft_acoustic_visual_3dgs_slam_v2.pdf
+  - paper/papers/acoustic_visual_sync_paper.pdf
+  - paper/papers/Wave_Space_Acoustic_Civil_Surveying_Complete_Monograph.pdf
+  - paper/hardware/DIY_mmWave_SAR_LevelSet_Mapping_Package.pdf
 """
 
 from __future__ import annotations
@@ -33,10 +33,25 @@ def speed_of_sound(temp_c: float) -> float:
     return 331.3 * math.sqrt(1.0 + temp_c / 273.15)
 
 
-def iso9613_absorption_db_per_m(freq_hz: float, rh_pct: float = 50.0) -> float:
-    """Approximate ISO 9613-1 atmospheric attenuation (dB/m) in 18-24 kHz."""
-    freq_khz = freq_hz / 1000.0
-    return 0.016 * freq_khz * (1.0 + (50.0 - rh_pct) * 0.004)
+def iso9613_absorption_db_per_m(
+    freq_hz: float, rh_pct: float = 50.0, temp_c: float = 20.0, pressure_kpa: float = 101.325
+) -> float:
+    """Return the ISO 9613-1:1993 pure-tone atmospheric absorption coefficient (dB/m).
+
+    The standard tabulates 50 Hz to 10 kHz; its equations also cover ultrasonic frequencies.
+    """
+    t = temp_c + 273.15
+    tr = t / 293.15
+    pr = pressure_kpa / 101.325
+    # Molar concentration of water vapour (%)
+    h = rh_pct * 10.0 ** (-6.8346 * (273.16 / t) ** 1.261 + 4.6151) / pr
+    # Relaxation frequencies of oxygen and nitrogen (Hz)
+    fr_o = pr * (24.0 + 4.04e4 * h * (0.02 + h) / (0.391 + h))
+    fr_n = pr * tr**-0.5 * (9.0 + 280.0 * h * math.exp(-4.170 * (tr ** (-1.0 / 3.0) - 1.0)))
+    classical = 1.84e-11 / pr * math.sqrt(tr)
+    oxygen = 0.01275 * math.exp(-2239.1 / t) / (fr_o + freq_hz**2 / fr_o)
+    nitrogen = 0.1068 * math.exp(-3352.0 / t) / (fr_n + freq_hz**2 / fr_n)
+    return 8.686 * freq_hz**2 * (classical + tr**-2.5 * (oxygen + nitrogen))
 
 
 def link_budget_100ft(
@@ -52,7 +67,7 @@ def link_budget_100ft(
     delta_r_m = c0 / (2.0 * cfg.bandwidth_hz)
     sigma_x_m = delta_r_m / 2.355
 
-    alpha = iso9613_absorption_db_per_m(cfg.carrier_hz, rh_pct)
+    alpha = iso9613_absorption_db_per_m(cfg.carrier_hz, rh_pct, temp_c)
     tl_sp = 40.0 * math.log10(range_m) if point_target_ref else 20.0 * math.log10(2.0 * range_m)
     tl_abs = alpha * (2.0 * range_m)
 

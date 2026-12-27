@@ -1,7 +1,7 @@
 # Seminar Teaching Guide: Simple Core Concepts of Visuo-Acoustic 3DGS-SLAM & Wave-Space Surveying
 
-**A Plain-English, Intuition-First Companion to the [Master Technical Paper](MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md)**  
-*Designed for a 30–45 minute technical seminar with live demos in the [3D Simulator](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html).*
+**A Plain-English, Intuition-First Companion to the [Master Technical Paper](../MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md)**  
+*Designed for a 30–45 minute technical seminar with live demos in the [3D Simulator](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/archive/3d_acoustic_voxel_gaussian_splat_simulation_r1.html).*
 
 ---
 
@@ -31,7 +31,7 @@
 
 - **The Idea:** When sound hits a hard wall, it doesn't just bounce straight back—it also **ricochets like a billiard ball** down a blind hallway around the corner, hits a hidden wall, and bounces back to the rover.
 - **What We Do:** Subtract the known first-wall distance from the late echo's total distance. The leftover distance maps **hidden rooms and blind T-junctions** before the camera ever sees them!
-- **Seminar Demo Cue:** Click **`NLOS Corner`** in the [3D Simulator](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html) to watch purple **NLOS Ghost** splats appear behind the blind wall.
+- **Seminar Demo Cue:** Click **`NLOS Corner`** in the [3D Simulator](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/archive/3d_acoustic_voxel_gaussian_splat_simulation_r1.html) to watch purple **NLOS Ghost** splats appear behind the blind wall.
 
 ---
 
@@ -49,7 +49,7 @@
 ## 5. "Acoustic Flash" Mode: Navigating in Total Blackout & Smoke
 
 - **The Idea:** When smoke or darkness hits, the camera's image sharpness drops to zero. Instead of crashing, the system automatically sets visual weight $w_{\text{rgb}} \to 0$ and acoustic weight $w_{\text{ac}} \to 1$.
-- **Seminar Demo Cue:** Toggle **`Blackout / Smoke`** in the [3D Simulator](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html). The lights go out, smoke fills the room, and the rover keeps navigating and mapping using pure 100 ft sound + IMU.
+- **Seminar Demo Cue:** Toggle **`Blackout / Smoke`** in the [3D Simulator](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/archive/3d_acoustic_voxel_gaussian_splat_simulation_r1.html). The lights go out, smoke fills the room, and the rover keeps navigating and mapping using pure 100 ft sound + IMU.
 
 ---
 
@@ -78,7 +78,7 @@
 
 ## 9. 10-Minute Live Seminar Demo Script
 
-1. Open the **[100 ft Visuo-Acoustic 3DGS-SLAM Simulator (r1)](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html)**.
+1. Open the **[100 ft Visuo-Acoustic 3DGS-SLAM Simulator (r1)](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/archive/3d_acoustic_voxel_gaussian_splat_simulation_r1.html)**.
 2. **Glass Wall:** Point out the cyan splats locking onto the transparent glass partition.
 3. **NLOS Corner:** Click `NLOS Corner` and watch purple ghost splats map the hidden hallway behind the wall.
 4. **Doppler Filter:** Uncheck `5. 4D Doppler Filter` to show people smearing the map, then re-check it to isolate them cleanly in amber.
@@ -89,15 +89,15 @@
 
 ## 10. Slider-by-Slider & Toggle Worked Cheat Sheet (Live Simulator Reference)
 
-Every control in [`3d_acoustic_voxel_gaussian_splat_simulation_r1.html`](https://band72.github.io/ACOUSTIC-SAR-3D-SCANNING/simulations/3d_acoustic_voxel_gaussian_splat_simulation_r1.html) corresponds to a worked calculation in [`MASTER_WORKED_SOLUTIONS.xlsx`](MASTER_WORKED_SOLUTIONS.xlsx) (`Slider & Setting Problems` tab):
+Every control in [`3d_acoustic_voxel_gaussian_splat_simulation_r1.html`](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/archive/3d_acoustic_voxel_gaussian_splat_simulation_r1.html) corresponds to a worked calculation in [`MASTER_WORKED_SOLUTIONS.xlsx`](../worked_solutions/MASTER_WORKED_SOLUTIONS.xlsx) (`Slider & Setting Problems` tab):
 
 | UI Control | Default / Range | Worked Problem & Exact Numerical Answer |
 |---|---|---|
-| **Carrier Freq (`fc`)** | `21.0 kHz` (`18–24`) | Absorption $\alpha = 0.016 \times 21.0 = \mathbf{0.336\text{ dB/m}}$ at 50% RH; raising `fc` to `24 kHz` increases both absorption and Doppler sensitivity. |
+| **Carrier Freq (`fc`)** | `21.0 kHz` (`18–24`) | Absorption (full ISO 9613-1:1993 formula, 20 °C) $\alpha = \mathbf{0.565\text{ dB/m}}$ at 50% RH; raising `fc` to `24 kHz` increases both absorption (to $0.690\text{ dB/m}$) and Doppler sensitivity. |
 | **Chirp Bandwidth (`B`)** | `6.0 kHz` (`2–6`) | Range resolution $\Delta R = 343.33 / (2 \times 6000) = \mathbf{2.86\text{ cm}}$; LFM pulse gain $G_{\text{pc}} = 10\log_{10}(6000 \times 0.015) = \mathbf{+19.54\text{ dB}}$. Dropping `B` to `2 kHz` coarsens $\Delta R$ to `8.58 cm`. |
 | **Beamwidth / Range** | `24° / 30.5 m` (`10–30.5`) | At $R = 30.48\text{ m}$ (100 ft), ToF $= 2(30.48)/343.33 = \mathbf{177.6\text{ ms}}$ and $24^\circ$ beam width $= 2(30.48)\tan(12^\circ) = \mathbf{12.96\text{ m}}$. |
 | **HVAC Plume $\Delta T$** | `+5.0 °C` (`0–15`) | Inside the plume ($25^\circ\text{C}$), $c_{\text{plume}} = 331.3\sqrt{1 + 25/273.15} = \mathbf{346.20\text{ m/s}}$, causing a $\mathbf{25.5\text{ cm}}$ apparent range shift over 30.48 m. |
-| **Ambient RH (%)** | `50%` (`10–95%`) | Drier air (`RH = 20%`) raises $\alpha$ to $0.016(21)(1 + 30\times 0.004) = \mathbf{0.376\text{ dB/m}}$, adding $2.46\text{ dB}$ extra two-way loss at 100 ft. |
+| **Ambient RH (%)** | `50%` (`10–95%`) | By the full ISO 9613-1:1993 formula, $\alpha$ at 21 kHz and 20 °C peaks near `RH = 33%`. Slightly drier air (`RH = 40%`) raises $\alpha$ to $\mathbf{0.617\text{ dB/m}}$, adding $3.17\text{ dB}$ extra two-way loss at 100 ft; much drier air (`RH = 20%`) lowers it to $\mathbf{0.521\text{ dB/m}}$, which is $2.69\text{ dB}$ less loss than at 50%. |
 | **Walking Humans / Speed** | `3 / 1.8 m/s` (`0–2.6`) | At $v_{\text{rad}} = 1.8\text{ m/s}$, $\Delta f_d = 2(1.8)(21000)/343.33 = \mathbf{+220.2\text{ Hz}}$. |
 | **1. NLOS 2nd-Bounce** | `ON` | Primary wall at $8.0\text{ m}$ + delayed echo at $85\text{ ms}$ ($14.59\text{ m}$ total) $\implies \mathbf{6.59\text{ m}}$ hidden corridor mapped. |
 | **2. Material & Glass ID ($\rho$)** | `ON` | At $R = 15\text{ m}$, Glass ($\rho=0.96$) gives normalized echo $\mathbf{0.581}$ vs. Curtain ($\rho=0.22$) at $\mathbf{0.133}$. |

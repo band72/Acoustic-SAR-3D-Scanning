@@ -1,0 +1,78 @@
+/* Checks the physics and scenes without a browser: node validate.js [--write]
+ * Each scene and condition runs in its own process. */
+const P = require('./physics.js'), { SCENES } = require('./scenes.js');
+let bad = 0;
+const check = (name, ok, info = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${info}`); };
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+check('ISO 9613-1 at 1 kHz, 20 C, 50%', near(P.isoAbsorption(1000, 20, 50) * 1000, 4.66, 0.05), (P.isoAbsorption(1000, 20, 50) * 1000).toFixed(2) + ' dB/km');
+check('ISO 9613-1 at 21 kHz, 20 C, 50%', near(P.isoAbsorption(21000, 20, 50), 0.565, 0.005), P.isoAbsorption(21000, 20, 50).toFixed(3) + ' dB/m');
+check('speed of sound at 20 C', near(P.speedOfSound(20), 343.21, 0.02));
+{ // closed-form ray intersections
+  const yaw = 0.5, b = { k: 'box', x: 5, y: 1, z: 0, sx: 2, sy: 2, sz: 2, c: 1, s: 0 };
+  check('ray hits box face', near(P.hitShape([0, 1, 0], [1, 0, 0], b).t, 4, 1e-9));
+  const r = Object.assign({}, b, { c: Math.cos(yaw), s: Math.sin(yaw), sx: 40 }), h = P.hitShape([5, 1, 9], [0, 0, -1], r);
+  check('ray hits rotated wall', near(h.t, 9 - 1 / Math.cos(yaw), 1e-9) && near(h.n[2], Math.cos(yaw), 1e-9));
+  check('ray hits cylinder', near(P.hitShape([0, 1, 0], [1, 0, 0], { k: 'cyl', x: 5, z: 0, y0: 0, h: 2, r: 0.5 }).t, 4.5, 1e-9));
+  check('ray hits ellipsoid', near(P.hitShape([0, 1, 0], [1, 0, 0], { k: 'ell', x: 5, y: 1, z: 0, rx: 2, ry: 1, rz: 1 }).t, 3, 1e-9));
+}
+const { execFile } = require('child_process');
+const rows = [];
+function layoutChecks(id) {
+  const S = SCENES[id](), W = new P.World(S);
+  // Grid tracing must agree with testing every object
+  const rng = P.makeRng(5); let miss = 0;
+  S.resetMovers();
+  for (let i = 0; i < 1500; i++) {
+    const p = S.pathAt(rng() * S.length), a = rng() * 6.283, e = rng.range(-0.4, 0.4), o = [p.x, p.y + 1.2, p.z], d = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
+    let best = W.groundHit(o, d, 40); best = best ? best.t : Infinity;
+    for (const b of S.objs.concat(S.movers.flatMap(m => m.shapes))) if (!b.leaf && b.mat !== 'glass') { const h = P.hitShape(o, d, b); if (h && h.t > 1e-4 && h.t < 40) best = Math.min(best, h.t); }
+    const g = W.trace(o, d, 40).solid; if (Math.abs((g ? g.t : Infinity) - best) > 1e-6 && !(g === null && best === Infinity)) miss++;
+  }
+  check(`${id}: grid tracing matches brute force`, miss === 0, `${miss}/1500 differ, ${S.objs.length} objects`);
+  // The rover must not drive through anything
+  let clear = Infinity, where = '';
+  for (let s = 0; s < S.length; s += 0.25) {
+    const p = S.pathAt(s);
+    for (const b of S.objs) {
+      if (b.leaf) continue;
+      const lo = b.k === 'cyl' ? b.y0 : b.y - (b.k === 'ell' ? b.ry : b.sy / 2), hi = b.k === 'cyl' ? b.y0 + b.h : b.y + (b.k === 'ell' ? b.ry : b.sy / 2);
+      if (hi < p.y + 0.2 || lo > p.y + 1.4) continue;
+      const dx = p.x - b.x, dz = p.z - b.z; let q;
+      if (b.k === 'box') q = Math.hypot(Math.max(0, Math.abs(dx * b.c - dz * b.s) - b.sx / 2), Math.max(0, Math.abs(dx * b.s + dz * b.c) - b.sz / 2)); else q = Math.hypot(dx, dz) - (b.k === 'cyl' ? b.r : Math.max(b.rx, b.rz));
+      if (q < clear) { clear = q; where = `${b.mat} at ${b.x.toFixed(1)}, ${b.z.toFixed(1)}`; }
+    }
+  }
+  check(`${id}: rover route is clear`, clear > 0.4, `${clear.toFixed(2)} m, nearest ${where}; route ${S.length.toFixed(0)} m`);
+}
+function measure(id, cond) {
+  const per = { };
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const sim = new P.Simulator(SCENES[id](), seed);
+    if (cond !== 'clear') Object.assign(sim.env, { light: 0.03, visM: 25 });
+    for (let k = 0; k < Math.min(1200, sim.scene.length / 0.12); k++) { sim.stepPose(0.1); sim.scene.stepMovers(0.1, sim.pose); sim.scan(0.1); }
+    const r = sim.summary(); for (const s in r) (per[s] = per[s] || []).push(r[s]);
+  }
+  for (const s in per) {
+    const m = k => per[s].reduce((a, r) => a + (r[k] || 0), 0) / 5;
+    rows.push([id, cond, s, Math.round(m('points')), (m('detect') * 100).toFixed(1), (m('rangeRmse') * 100).toFixed(1), (m('rmse') * 100).toFixed(1), (m('p95') * 100).toFixed(0), Math.round(m('moving')), Math.round(m('ghost'))]);
+  }
+}
+const head = ['scene', 'condition', 'sensor', 'points', 'detected_pct', 'range_rmse_cm', 'position_rmse_cm', 'position_p95_cm', 'moving_removed', 'ghost_points'];
+if (process.argv[2] === '--job') {
+  const [, , , id, cond] = process.argv;
+  if (cond === 'layout') layoutChecks(id); else { measure(id, cond); process.stdout.write(JSON.stringify(rows)); }
+  process.exit(bad ? 1 : 0);
+}
+const job = (id, cond) => new Promise(res => execFile(process.execPath, [__filename, '--job', id, cond], (e, out, err) => { if (e) { bad++; if (err) console.log(err); } res(out); }));
+(async () => {
+  const ids = Object.keys(SCENES), conds = ['clear', 'dark + fog'];
+  for (const out of await Promise.all(ids.map(id => job(id, 'layout')))) process.stdout.write(out.split('\n').filter(l => /^(ok|FAIL) +(forest|park|city|office)/.test(l)).join('\n') + '\n');
+  const res = await Promise.all(ids.flatMap(id => conds.map(c => job(id, c))));
+  for (const r of res) { const i = r.indexOf('[['); if (i >= 0) rows.push(...JSON.parse(r.slice(i))); }
+  check('every scene produced statistics', rows.length === ids.length * conds.length * 4, rows.length + ' rows');
+  console.log('\n' + [head, ...rows].map(r => r.map((c, i) => String(c).padEnd([8, 11, 9][i] || 17)).join(' ')).join('\n'));
+  if (process.argv.includes('--write')) require('fs').writeFileSync(__dirname + '/simulated_results.csv', [head, ...rows].map(r => r.join(',')).join('\n') + '\n');
+  console.log(bad ? `\n${bad} check(s) failed` : '\nAll checks passed');
+  process.exit(bad ? 1 : 0);
+})();

@@ -22,12 +22,12 @@ START_GHZ = 77.0
 SLOPE_MHZ_US = 35.003             -- 725 steps of the chip's 48.28 kHz/us
 IDLE_US = 100.0
 ADC_START_US = 6.0
-RAMP_END_US = 108.0               -- ends at 80.78 GHz, inside the 81 GHz limit
-ADC_SAMPLES = 1000                -- 100 us sampled, 3.50 GHz, 4.3 cm resolution
+RAMP_END_US = 98.0                -- ends at 80.43 GHz; TI errata ANA#53 advises 80.5 at most
+ADC_SAMPLES = 900                 -- 90 us sampled, 3.15 GHz, 4.8 cm resolution
 SAMPLE_KSPS = 10000               -- 42.8 m (140 ft) maximum range; 100 ft sits at 71%
 RX_GAIN_DB = 30
 
--- Capture: 40 frames of 64 chirps in 4 seconds, about 41 MB
+-- Capture: 40 frames of 64 chirps in 4 seconds, about 37 MB
 FRAMES = 40
 CHIRPS = 64
 FRAME_MS = 100.0
@@ -53,6 +53,8 @@ RSTD.Sleep(1000)
 
 -- 3 TX and 4 RX on, 16-bit, complex 1x, I first
 ok("ChanNAdcConfig", ar1.ChanNAdcConfig(1, 1, 1, 1, 1, 1, 1, 2, 1, 0))
+-- Required by TI's board guide (SPRUIT8D, 3.1) to prevent damage to the chip
+ok("RfLdoBypassConfig", ar1.RfLdoBypassConfig(0x3))
 ok("LPModConfig", ar1.LPModConfig(0, 0))
 RSTD.Sleep(1000)
 ok("RfInit", ar1.RfInit())

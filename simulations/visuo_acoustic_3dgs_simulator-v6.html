@@ -234,7 +234,7 @@
   <div class="card">
     <div class="res-header" style="margin-bottom:2px;">
       <span class="card-title">LFM Chirp Matched-Filter Echo</span>
-      <span id="lblSNR" style="font-size:11px; color:var(--green); font-weight:700;">SNR: 24.8 dB</span>
+      <span id="lblSNR" style="font-size:11px; color:var(--green); font-weight:700;">SNR: –</span>
     </div>
     <canvas id="waveCanvas" width="340" height="74"></canvas>
     <div class="btn-row">
@@ -513,9 +513,10 @@ function updateMetrics() {
   document.getElementById('topToF').textContent = `${tof100Ms.toFixed(1)} ms`;
 
   // Link budget SNR estimate at eval distance
-  const absorptionDbPerM = 0.015 * Math.pow(state.freqKHz / 20, 1.7);
-  const snr = Math.max(4.5, 42.0 - 20 * Math.log10(Math.max(1, distM)) - 2 * distM * absorptionDbPerM + (15 - state.beamH) * 0.45);
+  const absorptionDbPerM = isoAbsorption(state.freqKHz * 1000, state.tempC, 50); // 50% relative humidity
+  const snr = 42.0 - 20 * Math.log10(Math.max(1, distM)) - 2 * distM * absorptionDbPerM + (15 - state.beamH) * 0.45;
   document.getElementById('lblSNR').textContent = `SNR: ${snr.toFixed(1)} dB`;
+  document.getElementById('lblSNR').style.color = snr < 0 ? '#f87171' : 'var(--green)'; // below 0 dB the echo is weaker than the noise
 
   const noteEl = document.getElementById('optNote');
   if (optimizeActive) {
@@ -524,6 +525,16 @@ function updateMetrics() {
   } else {
     noteEl.classList.remove('visible');
   }
+}
+
+// Full ISO 9613-1 pure-tone absorption, dB/m, at 1 atm. Same as realistic_environments/physics.js; checked by validate_absorption.js.
+function isoAbsorption(f, tC, rh) {
+  const T = tC + 273.15, T0 = 293.15, T01 = 273.16;
+  const h = rh * Math.pow(10, -6.8346 * Math.pow(T01 / T, 1.261) + 4.6151);
+  const frO = 24 + 4.04e4 * h * (0.02 + h) / (0.391 + h);
+  const frN = Math.pow(T / T0, -0.5) * (9 + 280 * h * Math.exp(-4.170 * (Math.pow(T / T0, -1 / 3) - 1)));
+  return 8.686 * f * f * (1.84e-11 * Math.sqrt(T / T0) + Math.pow(T / T0, -2.5) *
+    (0.01275 * Math.exp(-2239.1 / T) / (frO + f * f / frO) + 0.1068 * Math.exp(-3352 / T) / (frN + f * f / frN)));
 }
 
 // Ray intersection helpers

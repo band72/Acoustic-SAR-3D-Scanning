@@ -111,7 +111,11 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: node validate_absorption.js
+        working-directory: simulations
+        run: node validate_absorption.js
       - name: node validate_scan.js
+        if: ${{ !cancelled() }}
         working-directory: simulations/realistic_environments
         run: node validate_scan.js
       - name: node validate.js

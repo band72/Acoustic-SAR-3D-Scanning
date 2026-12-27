@@ -95,7 +95,7 @@
       <div class="grid grid-cols-4 gap-1.5 mt-2.5 pt-2.5 border-t border-slate-800/80 text-center">
         <div class="bg-slate-900/70 rounded-lg py-1 px-1">
           <div class="text-[9px] text-slate-400 uppercase">SNR (100ft)</div>
-          <div id="m-snr" class="text-xs font-semibold mono text-emerald-400">+11.8 dB</div>
+          <div id="m-snr" class="text-xs font-semibold mono text-emerald-400">–</div>
         </div>
         <div class="bg-slate-900/70 rounded-lg py-1 px-1">
           <div class="text-[9px] text-slate-400 uppercase">Sabine RT60</div>
@@ -1884,12 +1884,15 @@
       rayLinePool.push(line);
     }
 
+    // Full ISO 9613-1 pure-tone absorption, dB/m, at 1 atm. Same as realistic_environments/physics.js; checked by validate_absorption.js.
     function iso9613AirAbsorptionDbPerM(freqKhz, rhPct, tempC) {
-      const f = Math.max(0.5, freqKhz);
-      const rh = Math.max(5, Math.min(100, rhPct));
-      const tempFactor = 1.0 + (tempC - 20.0) * 0.008;
-      const humFactor = 0.68 + 0.55 * Math.exp(-Math.pow((rh - 22.0) / 28.0, 2));
-      return (0.0115 * Math.pow(f, 1.32) * humFactor * tempFactor);
+      const f = Math.max(0.5, freqKhz) * 1000, rh = Math.max(5, Math.min(100, rhPct));
+      const T = tempC + 273.15, T0 = 293.15, T01 = 273.16;
+      const h = rh * Math.pow(10, -6.8346 * Math.pow(T01 / T, 1.261) + 4.6151);
+      const frO = 24 + 4.04e4 * h * (0.02 + h) / (0.391 + h);
+      const frN = Math.pow(T / T0, -0.5) * (9 + 280 * h * Math.exp(-4.170 * (Math.pow(T / T0, -1 / 3) - 1)));
+      return 8.686 * f * f * (1.84e-11 * Math.sqrt(T / T0) + Math.pow(T / T0, -2.5) *
+        (0.01275 * Math.exp(-2239.1 / T) / (frO + f * f / frO) + 0.1068 * Math.exp(-3352 / T) / (frN + f * f / frN)));
     }
 
     function localMediumState(wx, wz, c0) {

@@ -138,7 +138,7 @@
     </div>
     <div class="metric-box">
       <div class="metric-label">ISO 9613-1 Atten</div>
-      <div class="metric-val" id="m-atten">1.38 dB/m</div>
+      <div class="metric-val" id="m-atten">1.49 dB/m</div>
     </div>
     <div class="metric-box">
       <div class="metric-label">Fused 3D RMSE</div>
@@ -692,14 +692,15 @@
     updateSim();
   });
 
-  // ISO 9613-1 Atmospheric Absorption Approximation (dB/m) as a function of f (kHz), T (°C), RH (%)
+  // Full ISO 9613-1 pure-tone absorption, dB/m, at 1 atm. Same as realistic_environments/physics.js; checked by validate_absorption.js.
   function computeIso9613Attenuation(freqKhz, tempC, rhPct) {
-    const f = freqKhz;
-    const T_rel = (tempC + 273.15) / 293.15;
-    const rhFactor = 1.0 + 0.35 * Math.exp(-Math.pow((rhPct - 35) / 28, 2));
-    const tempFactor = Math.pow(T_rel, -1.2);
-    const alpha = 0.0085 * Math.pow(f, 1.38) * rhFactor * tempFactor;
-    return Math.max(0.05, alpha);
+    const f = freqKhz * 1000;
+    const T = tempC + 273.15, T0 = 293.15, T01 = 273.16;
+    const h = rhPct * Math.pow(10, -6.8346 * Math.pow(T01 / T, 1.261) + 4.6151);
+    const frO = 24 + 4.04e4 * h * (0.02 + h) / (0.391 + h);
+    const frN = Math.pow(T / T0, -0.5) * (9 + 280 * h * Math.exp(-4.170 * (Math.pow(T / T0, -1 / 3) - 1)));
+    return 8.686 * f * f * (1.84e-11 * Math.sqrt(T / T0) + Math.pow(T / T0, -2.5) *
+      (0.01275 * Math.exp(-2239.1 / T) / (frO + f * f / frO) + 0.1068 * Math.exp(-3352 / T) / (frN + f * f / frN)));
   }
 
   function computeEllipticalArea(distFt, azDeg, elDeg) {

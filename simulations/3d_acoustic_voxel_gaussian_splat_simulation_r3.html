@@ -82,7 +82,7 @@
       <div class="grid grid-cols-4 gap-1.5 mt-2.5 pt-2.5 border-t border-slate-800/80 text-center">
         <div class="bg-slate-900/75 rounded-lg py-1 px-1">
           <div class="text-[9px] text-slate-400 uppercase">SNR (100ft)</div>
-          <div id="m-snr" class="text-xs font-semibold mono text-emerald-400">+11.8 dB</div>
+          <div id="m-snr" class="text-xs font-semibold mono text-emerald-400">–</div>
         </div>
         <div class="bg-slate-900/75 rounded-lg py-1 px-1">
           <div class="text-[9px] text-slate-400 uppercase">ToF / ΔR</div>
@@ -985,12 +985,22 @@
     let latestEchoes = [];
     let maxDopplerHz = 0;
 
+    // Full ISO 9613-1 pure-tone absorption, dB/m, at 1 atm. Same as realistic_environments/physics.js; checked by validate_absorption.js.
+    function isoAbsorption(f, tC, rh) {
+      const T = tC + 273.15, T0 = 293.15, T01 = 273.16;
+      const h = rh * Math.pow(10, -6.8346 * Math.pow(T01 / T, 1.261) + 4.6151);
+      const frO = 24 + 4.04e4 * h * (0.02 + h) / (0.391 + h);
+      const frN = Math.pow(T / T0, -0.5) * (9 + 280 * h * Math.exp(-4.170 * (Math.pow(T / T0, -1 / 3) - 1)));
+      return 8.686 * f * f * (1.84e-11 * Math.sqrt(T / T0) + Math.pow(T / T0, -2.5) *
+        (0.01275 * Math.exp(-2239.1 / T) / (frO + f * f / frO) + 0.1068 * Math.exp(-3352 / T) / (frN + f * f / frN)));
+    }
+
     function computePhysics() {
       const T = STATE.ambientTempC;
       const c0 = 331.3 * Math.sqrt(1 + T / 273.15);
       const R = STATE.maxRange;
       const tTofMs = (2 * R / c0) * 1000;
-      const alphaDbM = 0.016 * STATE.freqKhz * (1 + (50 - STATE.rhPct) * 0.004);
+      const alphaDbM = isoAbsorption(STATE.freqKhz * 1000, T, STATE.rhPct);
       const tlSp = 40 * Math.log10(R); // 100 ft point-target ref (59.36 dB @ 30.48 m)
       const tlAbs = alphaDbM * (2 * R);
       const gPc = 10 * Math.log10(STATE.bwKhz * 1000 * 0.015);

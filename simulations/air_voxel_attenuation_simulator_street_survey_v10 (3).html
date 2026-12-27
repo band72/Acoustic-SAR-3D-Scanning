@@ -903,7 +903,7 @@
     document.getElementById('m-gsd').textContent = cameraResW > 0 ? `${st.gsdMmPx.toFixed(2)} mm/px` : 'Off (Ac Only)';
     document.getElementById('m-atten').textContent = `${attenDbM.toFixed(2)} dB/m`;
     document.getElementById('m-rmse').textContent = `±${st.fusedRmseCm.toFixed(2)} cm`;
-    document.getElementById('m-rmse').style.color = st.isSurveyGrade ? '#10b981' : '#ef4444';
+    document.getElementById('m-rmse').style.color = st.passTol ? '#10b981' : '#ef4444';
 
     const card = document.getElementById('survey-card');
     const status = document.getElementById('survey-status');
@@ -916,7 +916,11 @@
     } else {
       card.classList.remove('grade-pass');
       status.style.color = '#ef4444';
-      status.textContent = `⚠️ NON-SURVEY GRADE (±${st.fusedRmseCm.toFixed(2)} cm > ±${toleranceCm.toFixed(1)} cm)`;
+      const why = [];
+      if (!st.passTol) why.push(`accuracy ±${st.fusedRmseCm.toFixed(2)} cm, limit ±${toleranceCm.toFixed(1)} cm`);
+      if (!st.passEnergy) why.push(`echo too weak: ${st.returnPct.toFixed(1)}% returns, 5% needed`);
+      if (!st.passOcclusion) why.push('point is under water');
+      status.textContent = `⚠️ NOT SURVEY-GRADE (${why.join('; ')})`;
     }
 
     const camLabel = cameraResW === 0 ? 'Off' : (cameraResW === 3840 ? '4K UHD' : (cameraResW === 2560 ? '2K QHD' : '1080p'));
@@ -927,7 +931,8 @@
 
     list.innerHTML = `
       <li>${st.passTol ? '✔' : '✖'} Fused 3D RMSE: ±${st.fusedRmseCm.toFixed(2)} cm (Target ≤ ±${toleranceCm.toFixed(1)} cm)</li>
-      <li>• Acoustic ToF + Beam: ±${st.acousticTotalErrCm.toFixed(2)} cm (Return: ${st.returnPct.toFixed(1)}%)</li>
+      <li>${st.passEnergy ? '✔' : '✖'} Echo strength: ${st.returnPct.toFixed(1)}% returns (Target ≥ 5%)</li>
+      <li>• Acoustic ToF + Beam: ±${st.acousticTotalErrCm.toFixed(2)} cm</li>
       <li>• Optical (${camLabel}): ${optStr} • Trust: ${optTrustPct}% Opt / ${100 - optTrustPct}% Ac</li>
       <li>${st.passOcclusion ? '✔' : '✖'} Occlusion: ${st.isSubmerged ? 'Submerged Ditch (Specular/Refraction)' : 'Clear Line-of-Sight'}</li>
     `;
@@ -942,7 +947,7 @@
       ? `±${st.acousticTotalErrCm.toFixed(2)} cm / ±${st.opticalLateralCm.toFixed(2)} cm`
       : `±${st.acousticTotalErrCm.toFixed(2)} cm / N/A`;
     document.getElementById('p-err').textContent = `±${st.fusedRmseCm.toFixed(2)} cm`;
-    document.getElementById('p-err').style.color = st.isSurveyGrade ? '#10b981' : '#ef4444';
+    document.getElementById('p-err').style.color = st.passTol ? '#10b981' : '#ef4444';
 
     drawAreaChart(params, st.slantRangeFt, st.area);
     return st;

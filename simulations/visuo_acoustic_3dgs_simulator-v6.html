@@ -514,7 +514,10 @@ function updateMetrics() {
 
   // Link budget SNR estimate at eval distance
   const absorptionDbPerM = isoAbsorption(state.freqKHz * 1000, state.tempC, 50); // 50% relative humidity
-  const snr = 42.0 - 20 * Math.log10(Math.max(1, distM)) - 2 * distM * absorptionDbPerM + (15 - state.beamH) * 0.45;
+  // Same budget as link_budget_100ft() in code/python: source 115 dB, target -10 dB, noise 45 dB, a small target (40 log R),
+  // 6 kHz x 15 ms chirp, 16 receivers at a 10 degree beam. A narrower beam needs a larger array, which gains more.
+  const gainDb = 10 * Math.log10(6000 * 0.015) + 10 * Math.log10(16 * 10 / state.beamH);
+  const snr = 115 - 40 * Math.log10(Math.max(1, distM)) - 2 * distM * absorptionDbPerM - 10 - 45 + gainDb;
   document.getElementById('lblSNR').textContent = `SNR: ${snr.toFixed(1)} dB`;
   document.getElementById('lblSNR').style.color = snr < 0 ? '#f87171' : 'var(--green)'; // below 0 dB the echo is weaker than the noise
 

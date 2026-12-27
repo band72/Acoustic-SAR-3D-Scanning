@@ -2226,7 +2226,7 @@
       const c0 = 331.3 * Math.sqrt(1 + T / 273.15);
       const R = STATE.maxRange;
       const alphaDbM = iso9613AirAbsorptionDbPerM(STATE.freqKhz, STATE.rhPct, T);
-      const tlSp = 20 * Math.log10(2 * R);
+      const tlSp = 40 * Math.log10(R); // small target, as in link_budget_100ft(); a large flat wall would lose only 20 log(2R)
       const tlAbs = alphaDbM * (2 * R);
       const gPc = 10 * Math.log10(STATE.bwKhz * 1000 * 0.015);
       const gBf = 10 * Math.log10(16);

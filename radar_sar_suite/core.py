@@ -55,10 +55,15 @@ class Scan:
     delay_m: float = 0.0  # constant radar delay, as a distance
     rx_sign: int = 1  # -1 if the receivers run against the slider's motion
     info: dict = field(default_factory=dict)
+    lift: np.ndarray | None = None  # m, the radar's height above the imaged surface in each frame; r then runs along that surface
 
     @property
     def aperture(self) -> float:
         return float(np.ptp(self.x))
+
+    @property
+    def top(self) -> float:
+        return 0.0 if self.lift is None else float(np.abs(self.lift).max())
 
 
 def need_memory(size: float) -> None:
@@ -152,6 +157,8 @@ def _contributions(scan, lines, px, pr, pad=PAD):
     # Phase in cycles is a*path + b*path^2; the second term is the chirp's own residual
     a, b = center_hz(p) / C, -0.5 * p.slope / C**2
     dy2 = np.square(pr[:, None] - scan.y)
+    if scan.lift is not None:
+        dy2 = dy2 + np.square(scan.lift)
     dx = px[:, None] - scan.x
     out = np.sqrt(dx * dx + dy2) + 2 * scan.delay_m
     start = np.arange(len(scan.x), dtype=np.int32) * lines.shape[2]
@@ -287,7 +294,7 @@ def refine(scan: Scan, result: dict, targets: list[dict], xs: np.ndarray, rs: np
     turn = np.exp(-1j * result["rx_phase"]).astype(np.complex64)
     w = aperture_weights(scan) * np.exp(1j * result["phase"]).astype(np.complex64)
     steps = np.linspace(-1, 1, 7)
-    far = max(np.hypot(abs(t["x"]) + np.abs(scan.x).max(), t["r"] + np.abs(scan.y).max()) for t in targets) + abs(scan.delay_m) + 0.2
+    far = np.hypot(max(np.hypot(abs(t["x"]) + np.abs(scan.x).max(), t["r"] + np.abs(scan.y).max()) for t in targets), scan.top) + abs(scan.delay_m) + 0.2
     lines = range_lines(scan, float(far), FINE_PAD)
 
     def work(t):
@@ -329,7 +336,7 @@ def cross_resolution(p: Profile, aperture: float, r: float) -> float:
 
 
 def form_image(scan: Scan, xs: np.ndarray, rs: np.ndarray, focus: bool, progress=lambda f, t: None) -> dict:
-    far = float(np.hypot(np.abs(xs).max() + np.abs(scan.x).max(), rs.max() + np.abs(scan.y).max())) + abs(scan.delay_m) + 0.1
+    far = float(np.hypot(np.hypot(np.abs(xs).max() + np.abs(scan.x).max(), rs.max() + np.abs(scan.y).max()), scan.top)) + abs(scan.delay_m) + 0.1
     lines, share = range_lines(scan, far), 0.45 if focus else 0.95
     stack = backproject(scan, lines, xs, rs, progress=lambda f: progress(f * share, "Forming the image"))
     rx = align_receivers(stack)

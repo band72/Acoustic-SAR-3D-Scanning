@@ -99,8 +99,8 @@ function loaded(scan, keep) {
   $('[name=known_m]').value = ahead ? Math.hypot(ahead.y, ahead.z).toFixed(4) : '';
   $('[name=survey]').value = t.length ? 'name,x_m,y_m,z_m\n' + t.map(p => [p.name.replace(/,/g, ''), p.x, p.y, p.z].join()).join('\n') : '';
 }
-$('#simform').onsubmit = e => { e.preventDefault(); job(async () => { loaded(await post('simulate', values(e.target))); await refresh(); tab('range'); }); };
-$('#loadform').onsubmit = e => { e.preventDefault(); job(async () => { const v = values(e.target); v.path = v.path || $('#files').value; loaded(await post('load', v)); tab('range'); }); };
+$('#simform').onsubmit = e => { e.preventDefault(); job(async () => { loaded(await post('simulate', values(e.target))); await refresh(); go('range'); }); };
+$('#loadform').onsubmit = e => { e.preventDefault(); job(async () => { const v = values(e.target); v.path = v.path || $('#files').value; loaded(await post('load', v)); go('range'); }); };
 
 // Range
 async function ranges() { if (!state.scan) return fail('Load or simulate a recording first.'); state.ranges = await post('ranges', { far_m: $('#far').value }); $('#rangewarn').replaceChildren(...state.ranges.warnings.map(t => el('p', '⚠ ' + t, 'problem'))); drawRanges(); }
@@ -165,7 +165,7 @@ addEventListener('message', e => {
   if (e.data.type === 'ready') { ready = true; if (waiting) { e.source.postMessage(waiting, location.origin); waiting = null; } }
   if (e.data.type === 'scan') job(async () => {
     const scan = await post('scan_scene', e.data.body), t = scan.truth.targets.map(p => Math.hypot(p.y, p.z)); loaded(scan); await refresh(); $('#far').value = 15;
-    const f = $('#imgform'), put = (k, v) => { f.elements[k].value = v; }; $('#dynamic').value = 62; const xs = scan.truth.targets.map(p => p.x); put('x0', Math.min(-2, ...xs.map(v => v - 0.3)).toFixed(1)); put('x1', Math.max(2, ...xs.map(v => v + 0.3)).toFixed(1)); put('r0', t.length ? Math.max(1, Math.min(...t) - 0.6).toFixed(1) : 2); put('r1', t.length ? (Math.max(...t) + 0.6).toFixed(1) : 8); if (scan.names.length > 1) usePasses(scan.names.map((n, i) => [n, e.data.body.heights[i]]), scan.truth); tab('range');
+    const f = $('#imgform'), put = (k, v) => { f.elements[k].value = v; }; $('#dynamic').value = 62; const xs = scan.truth.targets.map(p => p.x); put('x0', Math.min(-2, ...xs.map(v => v - 0.3)).toFixed(1)); put('x1', Math.max(2, ...xs.map(v => v + 0.3)).toFixed(1)); put('r0', t.length ? Math.max(1, Math.min(...t) - 0.6).toFixed(1) : 2); put('r1', t.length ? (Math.max(...t) + 0.6).toFixed(1) : 8); if (scan.names.length > 1) usePasses(scan.names.map((n, i) => [n, e.data.body.heights[i]]), scan.truth); go('range');
   });
 });
 function toScene(message, truth = state.scan.truth) {
@@ -207,6 +207,24 @@ function drawCloud() {
 $$('[data-save]').forEach(b => b.onclick = () => job(async () => { const f = await post('export', { format: b.dataset.save }); save(f.name, new Blob([f.text])); drawCloud(); }));
 $('#cloudscene').onclick = () => toScene({ type: 'cloud', points: state.cloud.points }, state.cloud.place);
 
+// Walk: the radar is carried instead of sliding
+state.walk = null;
+$('#walkform').onsubmit = e => { e.preventDefault(); job(async () => { const v = values(e.target); v.focus = !!v.focus; state.walk = await post('walk', v); drawWalk(); }); };
+function drawWalk() {
+  if ($('#walk').hidden) return; const r = state.walk, c = $('#walkmap'); $('#walkpathfig').hidden = !r;
+  if (!r) { $('#walkout').replaceChildren(el('p', 'Simulate someone walking past a scene with the radar, and see how good the tracking has to be. A 5 m walk takes about half a minute.', 'hint')); canvas(c, 300); hover(c, () => ''); $('#walklist').replaceChildren(); return; }
+  const s = r.score, w = c.clientWidth || 600, span = (r.r1 - r.r0) / (r.x1 - r.x0), high = Math.min((w - 72) * span, 520), wide = high / span; const [g] = canvas(c, Math.round(high + 60)), box = { x: 58 + (w - 72 - wide) / 2, y: 14, w: wide, h: high }, x = scale(r.x0, r.x1, box.x, box.x + wide), y = scale(r.r0, r.r1, box.y + high, box.y);
+  g.drawImage(bitmap(r.image, 45), box.x, box.y, box.w, box.h); axes(g, box, x, y, 'Along the walk (m)', 'Beside the path (m)');
+  g.lineWidth = 1.5; g.strokeStyle = '#5fd38a'; for (const q of s.rows) { g.beginPath(); g.arc(x.at(q.x), y.at(q.r), 9, 0, 7); g.stroke(); } g.fillStyle = MARK; for (const p of r.points) { g.beginPath(); g.arc(x.at(p.x), y.at(p.y), 3, 0, 7); g.fill(); }
+  g.fillStyle = '#fbb315'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText('Simulated', box.x + 6, box.y + 6);
+  hover(c, (px, py) => { const p = r.points.find(q => Math.hypot(x.at(q.x) - px, y.at(q.y) - py) < 10); return p ? `x ${p.x.toFixed(3)}, y ${p.y.toFixed(3)} m\nSeen in ${p.views} pieces, which differ by ${mm(p.spread)}` : ''; });
+  $('#walkout').replaceChildren(el('p', '⚠ Simulated walk: this tests the method, not real-world accuracy. Turning of the radar in the hand is left out.', 'problem'), ...r.warnings.map(t => el('p', '⚠ ' + t, 'problem')),
+    el('p', `Found ${s.matched} of ${s.rows.length} reflectors` + (s.extra ? `, and ${s.extra} false point${s.extra > 1 ? 's' : ''}` : ' and no false points') + `. ${s.rmse === null ? '' : `Typical position error (RMSE) ${mm(s.rmse)}` + (s.rmse_after_shift === null ? '.' : `, or ${mm(s.rmse_after_shift)} relative to each other.`)}`),
+    el('p', `${r.seconds.toFixed(1)} s of walking, ${r.frames.toLocaleString('en')} frames, imaged in ${r.pieces} overlapping pieces. Autofocus was used in ${r.focused}.`, 'hint'));
+  const top = 1.15 * Math.max(1, ...r.path.up_mm.map(Math.abs)); line($('#walkpath'), r.path.x, r.path.up_mm, 'Along the walk (m)', 'mm', -top, top, (a, b) => `${b.toFixed(1)} mm at ${a.toFixed(2)} m`);
+  $('#walklist').replaceChildren(table(['Reflector', 'x (m)', 'y (m)', 'Error along', 'Error sideways', 'Total'], s.rows.map(q => [q.name, q.x.toFixed(3), q.r.toFixed(3), ...(q.found ? [signed(q.dx), signed(q.dr), mm(q.error)] : ['not found', '–', '–'])])));
+}
+
 // Surface reflectivity
 function surfaceForm(r) {
   const f = $('#surfform').elements; $('#surface').hidden = !r.targets.length || !window.SimRadar; f.target.replaceChildren(...r.targets.slice(0, 12).map((t, i) => new Option(`Target ${i + 1} at ${t.r.toFixed(2)} m`, i)));
@@ -219,14 +237,33 @@ $('#surfform').onsubmit = e => { e.preventDefault(); job(async () => {
   $('#surfout').replaceChildren(el('p', `Measured ${m.db.toFixed(1)} dB at ${m.incidence_deg.toFixed(0)}° from straight down. The model for ${v.material} gives ${model.toFixed(1)} dB.${m.looks < 30 ? ' The area is small, so expect an error of 1 dB or more.' : ''}`), ...(m.simulated ? [el('p', '⚠ This recording is simulated, so it cannot improve the model.', 'problem')] : [use]), back);
 }); };
 
+// Log: what the suite does, as it happens, from every window that uses it
+const log = { last: 0, from: 0, lines: [], busy: false }, SIGN = { warning: '⚠ ', error: '✕ ', done: '✓ ' };
+const clock = t => new Date(t * 1000).toLocaleTimeString('en-GB');
+async function readLog() {
+  if (log.busy || $('#log').hidden || document.hidden) return; log.busy = true;
+  try {
+    let got = await (await fetch('/api/log?after=' + log.last)).json(); if (got.last < log.last) { log.last = log.from = 0; log.lines = []; $('#loglines').replaceChildren(); got = await (await fetch('/api/log?after=0')).json(); } // the suite was restarted
+    const box = $('#loglines'), follow = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    for (const q of got.lines) { log.last = q.id; if (q.id <= log.from) continue; log.lines.push(q); const li = el('li', undefined, q.kind); li.append(el('time', clock(q.time)), el('span', (SIGN[q.kind] || '') + q.text)); box.append(li); }
+    while (log.lines.length > 2000) { log.lines.shift(); box.firstChild.remove(); }
+    $('#logempty').hidden = log.lines.length > 0; if (follow && got.lines.length) box.scrollTop = box.scrollHeight;
+  } catch { /* the next job reports a lost server */ } finally { log.busy = false; }
+}
+setInterval(readLog, 500);
+$('#logsteps').onchange = e => $('#loglines').classList.toggle('brief', !e.target.checked);
+$('#logclear').onclick = () => { log.from = log.last; log.lines = []; $('#loglines').replaceChildren(); $('#logempty').hidden = false; };
+$('#logsave').onclick = () => save('radar_suite_log.txt', new Blob([log.lines.map(q => `${clock(q.time)}  ${q.kind.padEnd(7)}  ${q.text}`).join('\n') + '\n']));
+const go = name => { if ($('#log').hidden) tab(name); }; // a finished job does not pull you away from the log
+
 function tab(name, keep) {
   if (name === 'scene' && !keep && !$('#world').getAttribute('src') && $('#place').options.length) openScene($('#place').value);
   $$('section').forEach(s => s.hidden = s.id !== name); $$('nav button').forEach(b => b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); history.replaceState(null, '', '#' + name); if (!working) fail();
   if (name === 'range' && state.scan && !state.ranges) (working ? ranges().catch(e => fail(e.message)) : job(ranges)); else if (name === 'range') drawRanges();
-  if (name === 'image') drawImage(); if (name === 'cloud') drawCloud();
+  if (name === 'image') drawImage(); if (name === 'cloud') drawCloud(); if (name === 'walk') drawWalk(); if (name === 'log') readLog();
 }
 $$('nav button').forEach(b => b.onclick = () => tab(b.dataset.tab));
-let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { drawRanges(); drawImage(); drawCloud(); }, 120); });
+let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { drawRanges(); drawImage(); drawCloud(); drawWalk(); }, 120); });
 const start = new URLSearchParams(location.hash.slice(1)), first = location.hash.slice(1);
 plan(); refresh().catch(e => fail(e.message)).then(() => {
   const name = start.get('scene'), known = [...$('#place').options].some(o => o.value === name);

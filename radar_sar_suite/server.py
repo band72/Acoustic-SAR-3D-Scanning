@@ -15,12 +15,13 @@ import time
 import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 from radar_range import DEFAULT_PROFILE, find_peak, read_profile
 
-from . import core, height, simulate
+from . import core, height, simulate, walk
+from .log import TITLES, Log, Progress, results
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
@@ -142,8 +143,9 @@ class Suite:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.progress = {"part": 0.0, "text": ""}
-        self.scan = self.name = self.truth = self.result = self.cloud_made = None
+        self.log = Log()
+        self.progress = Progress(self.log)
+        self.scan = self.name = self.truth = self.result = self.cloud_made = self.walked = None
         self.made = 0  # counts images, so that Compare cannot use one from another window
 
     def report(self, text):
@@ -497,6 +499,29 @@ class Suite:
             rows.append({"name": t["name"], "x": at[0], "y": at[1], "z": at[2], "found": found, "error": [float(v) for v in off] if found else None})
         return rows
 
+    def walk(self, q):
+        """Simulate carrying the radar past a scene, and map it from an imperfectly tracked path."""
+        setup = (number(q, "length_m", 5), number(q, "speed_m_s", 1.2), number(q, "frame_ms", 1) / 1000, number(q, "bob_mm", 20) / 1000)
+        seed, drift, jitter = int(number(q, "seed", 1)), number(q, "drift_mm", 20) / 1000, number(q, "jitter_mm", 0.5) / 1000
+        if seed < 0:
+            raise ValueError("the random seed must be zero or more")
+        walk.check_track(drift, jitter)
+        key = (*setup, seed)
+        if self.walked is None or self.walked[0] != key:
+            self.walked = None  # free the old one first
+            self.walked = key, walk.simulate(self.profile(1), *setup, seed=seed, progress=lambda f: self.progress.update(part=0.25 * f, text="Simulating the walk"))
+        made = self.walked[1]
+        path = walk.track(made, drift, jitter, seed)
+        out = walk.make_map(made, path, bool(q.get("focus")), lambda f, t: self.progress.update(part=0.25 + 0.75 * f, text=t))
+        true, every, warnings = made.path, max(1, len(path) // 600), []
+        result = walk.score(out["points"], made.targets, (float(path[0, 0]) + walk.PIECE / 2, float(path[-1, 0]) - walk.PIECE / 2))
+        if q.get("focus") and jitter and out["focused"] < out["pieces"] / 2:
+            warnings.append(f"Autofocus helped in only {out['focused']} of {out['pieces']} pieces of the walk.")
+        xs, ys = out["xs"], out["ys"]
+        return {"image": pack(decibel(out["power"])), "x0": float(xs[0]), "x1": float(xs[-1]), "r0": float(ys[0]), "r1": float(ys[-1]), "points": out["points"], "score": result,
+                "pieces": out["pieces"], "focused": out["focused"], "frames": len(path), "seconds": float(made.time[-1]), "warnings": warnings, "simulated": True,
+                "path": {"x": true[::every, 0].tolist(), "side_mm": (true[::every, 1] * 1000).round(2).tolist(), "up_mm": ((true[::every, 2] - walk.CARRY) * 1000).round(2).tolist()}}
+
     def export(self, q):
         """The 3D points as the text of a CSV, PLY or DXF file."""
         if self.cloud_made is None:
@@ -515,7 +540,7 @@ class Suite:
 
 
 SUITE = Suite()
-ACTIONS = ("status", "plan", "script", "simulate", "load", "ranges", "calibrate", "image", "compare", "scan_scene", "reflectivity", "surfaces", "cloud", "export")
+ACTIONS = ("status", "plan", "script", "simulate", "load", "ranges", "calibrate", "image", "compare", "scan_scene", "reflectivity", "surfaces", "cloud", "export", "walk")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -541,6 +566,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/progress":
             self.reply(200, SUITE.progress)
+        elif path == "/api/log":
+            last = parse_qs(urlparse(self.path).query).get("after", ["0"])[0]
+            self.reply(200, {"lines": SUITE.log.after(int(last) if last.isascii() and last.isdigit() else 0), "last": SUITE.log.next - 1})
         elif path in STATIC:
             name, kind = STATIC[path]
             with open(os.path.join(HERE, "web", name), "rb") as f:
@@ -576,7 +604,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, getattr(SUITE, action)(q))
             with SUITE.lock:
                 SUITE.progress.update(part=0.0, text="")
-                self.reply(200, getattr(SUITE, action)(q))
+                self.reply(200, self.logged(action, q))
         except (BrokenPipeError, ConnectionResetError):
             pass  # the browser window was closed
         except MemoryError:
@@ -586,6 +614,29 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # a bug: say so instead of dropping the connection
             traceback.print_exc()
             self.reply(500, {"error": f"something went wrong inside the suite ({type(e).__name__}). Details are in the terminal"})
+
+    @staticmethod
+    def logged(action, q):
+        """Do one action, and write its start, findings, warnings and end into the log."""
+        if action not in TITLES:
+            return getattr(SUITE, action)(q)
+        log, begin = SUITE.log, time.monotonic()
+        log.add("start", TITLES[action])
+        try:
+            out = getattr(SUITE, action)(q)
+            for text in results(action, out):
+                log.add("result", text)
+            for text in out.get("warnings") or []:
+                log.add("warning", text)
+        except MemoryError:
+            log.add("error", "Not enough memory")
+            raise
+        except Exception as e:
+            text = str(e) if isinstance(e, (ValueError, OSError)) and str(e) else f"something went wrong ({type(e).__name__})"
+            log.add("error", text[0].upper() + text[1:])
+            raise
+        log.add("done", f"{TITLES[action]} finished in {time.monotonic() - begin:.1f} s")
+        return out
 
     def log_message(self, *args):
         pass

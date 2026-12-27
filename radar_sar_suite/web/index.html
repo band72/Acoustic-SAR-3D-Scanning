@@ -13,7 +13,7 @@
   <p id="now">No recording loaded</p>
 </header>
 <nav aria-label="Steps">
-  <button data-tab="scene">Scene</button><button data-tab="plan">Plan</button><button data-tab="capture">Capture</button><button data-tab="range">Range</button><button data-tab="image">Image</button><button data-tab="compare">Compare</button><button data-tab="cloud">3D</button>
+  <button data-tab="scene">Scene</button><button data-tab="plan">Plan</button><button data-tab="capture">Capture</button><button data-tab="range">Range</button><button data-tab="image">Image</button><button data-tab="compare">Compare</button><button data-tab="cloud">3D</button><button data-tab="walk">Walk</button><button data-tab="log">Log</button>
 </nav>
 <div id="busy" hidden><progress max="1" value="0"></progress><span></span></div>
 <p id="error" role="alert" hidden></p>
@@ -153,6 +153,35 @@
       <figure><figcaption>From the side. Bars show the expected error in height.</figcaption><canvas id="cloudside"></canvas></figure>
       <div id="cloudlist" class="scroll"></div>
     </div>
+  </section>
+
+  <section id="walk" hidden>
+    <form id="walkform">
+      <h2>The walk</h2>
+      <label>Length (m)<input name="length_m" type="number" step="any" value="5"></label>
+      <label>Speed (m/s)<input name="speed_m_s" type="number" step="any" value="1.2"></label>
+      <label>Frame period (ms)<input name="frame_ms" type="number" step="any" value="1"></label>
+      <label>Bobbing with each step (± mm)<input name="bob_mm" type="number" step="any" value="20"></label>
+      <h2>Tracking errors</h2>
+      <label>Slow drift (mm)<input name="drift_mm" type="number" step="any" value="20"></label>
+      <label>Quick errors (mm)<input name="jitter_mm" type="number" step="any" value="0.5"></label>
+      <label class="check"><input name="focus" type="checkbox" checked>Correct quick errors with autofocus</label>
+      <label>Random seed<input name="seed" type="number" step="1" min="0" value="1"></label>
+      <button>Walk and map</button>
+      <p class="hint">Someone carries the radar past reflectors on flat ground while a tracker, such as a laser scanner with a motion sensor, reports the path. Slow drift puts points in the wrong place. Quick errors blur the image. Both are typical (RMS) sizes in each direction.</p>
+    </form>
+    <div>
+      <div id="walkout"></div>
+      <figure><figcaption>Map from above. Green rings are the true reflectors, orange dots are the points found.</figcaption><canvas id="walkmap"></canvas></figure>
+      <figure id="walkpathfig" hidden><figcaption>How the radar really moved up and down, in mm</figcaption><canvas id="walkpath" height="170"></canvas></figure>
+      <div id="walklist" class="scroll"></div>
+    </div>
+  </section>
+
+  <section id="log" hidden>
+    <div class="row"><button type="button" id="logsave">Save log</button><button type="button" id="logclear">Clear</button><label class="check"><input id="logsteps" type="checkbox" checked>Show every step</label></div>
+    <ol id="loglines" role="log" aria-label="What the suite is doing" tabindex="0"></ol>
+    <p id="logempty" class="hint">Nothing yet. Start a scan, an image or a walk on another screen, then come back here to follow it.</p>
   </section>
 </main>
 <div id="tip" hidden></div>

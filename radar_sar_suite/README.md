@@ -26,6 +26,8 @@ Or start from a 3D scene: open **Scene**, place the slider, choose the number of
 | **Image** | Forms the image, corrects slider wobble with autofocus, lists the targets, saves PNG and CSV |
 | **Compare** | Scores the targets against surveyed points |
 | **3D** | Finds points with heights from two or more passes, and saves them as CSV, PLY or DXF |
+| **Walk** | Simulates carrying the radar past a scene, and shows how good the tracking has to be |
+| **Log** | Shows every step, result and warning as it happens, and saves them as text |
 
 ## How it works
 
@@ -33,6 +35,28 @@ Or start from a 3D scene: open **Scene**, place the slider, choose the number of
 - **Autofocus:** finds one correction per frame that makes the brightest parts of the image sharpest.
 - **Targets:** each one is located by imaging a small patch around it more finely.
 - **Heights:** a target's distance changes with the slider's height, and that change gives its height. Every point comes with its expected error. A reflector at a measured position removes most of the error from placing the slider.
+
+## Walking with the radar
+
+**Walk** is a simulation only; real walks cannot be loaded yet. Someone carries the radar past reflectors on flat ground, bobbing 20 mm up and down. A simulated tracker, such as a laser scanner with a motion sensor, reports the path with two kinds of error:
+
+- **Slow drift** lasts for seconds and puts points in the wrong place.
+- **Quick errors** last about 0.1 s and blur the image. Autofocus removes part of them.
+
+The walk is imaged in overlapping 60 cm pieces, which are then joined. A point must show up in at least two of them.
+
+Typical position errors (RMSE) from three simulated 5 m walks with 6 reflectors each:
+
+| Slow drift | Quick errors | Without autofocus | With autofocus |
+|---|---|---|---|
+| none | 0.25 mm | 2.2 mm | 2.2 mm |
+| none | 0.5 mm | 13 mm | 5.7 mm |
+| none | 1 mm | 20 mm, 5 false points | 4.7 mm |
+| none | 2 mm | 35 mm, 32 false points | 10 mm, 1 false point |
+| 10 mm | 0.5 mm | 17 mm | 16 mm |
+| 20 mm | 0.5 mm | 32 mm | 32 mm |
+
+All 18 reflectors were found in every row. Drift limits the accuracy, and autofocus cannot remove it. Errors are RMS sizes in each direction. Turning of the radar in the hand, uneven ground and errors in mounting the radar next to the tracker are left out, so real walks will be worse.
 
 ## Limits
 
@@ -49,4 +73,4 @@ Or start from a 3D scene: open **Scene**, place the slider, choose the number of
 python -m pytest radar_sar_suite/tests
 ```
 
-`core.py` holds the processing, `height.py` the 3D points, `simulate.py` the test recordings, `server.py` the local server and `web/` the screens. Recordings go in `data/`, which is not uploaded to GitHub. The capture reader is shared with `code/python/radar_range.py`.
+`core.py` holds the processing, `height.py` the 3D points, `walk.py` the simulated walk, `log.py` the log, `simulate.py` the test recordings, `server.py` the local server and `web/` the screens. Recordings go in `data/`, which is not uploaded to GitHub. The capture reader is shared with `code/python/radar_range.py`.

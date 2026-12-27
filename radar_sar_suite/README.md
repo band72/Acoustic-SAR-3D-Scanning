@@ -56,7 +56,24 @@ Typical position errors (RMSE) from three simulated 5 m walks with 6 reflectors 
 | 10 mm | 0.5 mm | 17 mm | 16 mm |
 | 20 mm | 0.5 mm | 32 mm | 32 mm |
 
-All 18 reflectors were found in every row. Drift limits the accuracy, and autofocus cannot remove it. Errors are RMS sizes in each direction. Turning of the radar in the hand, uneven ground and errors in mounting the radar next to the tracker are left out, so real walks will be worse.
+All 18 reflectors were found in every row. Drift limits the accuracy, and autofocus cannot remove it. Surveyed reflectors can. Errors are RMS sizes in each direction. Turning of the radar in the hand, uneven ground and errors in mounting the radar next to the tracker are left out, so real walks will be worse.
+
+### Surveyed reflectors
+
+Reflectors with a known position along the route take most of the drift out. All pieces and points are solved together: a point seen in several pieces must land in one place, and the surveyed ones where the survey put them. Accuracy is then checked only on the reflectors that were not surveyed.
+
+Typical errors (RMSE) with autofocus, 0.5 mm quick errors at 20 mm drift, 1 mm at 50 mm drift, and a 2 mm survey error:
+
+| Walk | Slow drift | No survey | 2 surveyed | 3 surveyed | 4 surveyed | 6 surveyed |
+|---|---|---|---|---|---|---|
+| 5 m (3 walks) | 20 mm | 30 mm | 6.5 mm | 4.4 mm | 2.9 mm | |
+| 5 m (3 walks) | 50 mm | 75 mm | 17 mm | 14 mm | 5.4 mm | |
+| 10 m (2 walks) | 20 mm | 36 mm | 6.0 mm | 5.0 mm | 5.5 mm | 2.7 mm |
+| 10 m (2 walks) | 50 mm | 91 mm | 13 mm | 9.4 mm | 11 mm | 4.1 mm |
+
+- The correction assumes that drift changes over about 2 s. With drift twice as fast or twice as slow, 3 surveyed reflectors still gave 2 to 7 mm.
+- With three or more, a wrongly surveyed reflector is reported. With only two it cannot be noticed.
+- Each point shows its expected error. At 20 mm drift it is about right. At 50 mm the typical real error was up to 1.6 times larger than stated.
 
 ## Limits
 

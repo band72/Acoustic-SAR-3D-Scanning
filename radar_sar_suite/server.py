@@ -506,19 +506,30 @@ class Suite:
         if seed < 0:
             raise ValueError("the random seed must be zero or more")
         walk.check_track(drift, jitter)
+        surveyed, survey_error = int(number(q, "surveyed", 0)), number(q, "survey_mm", 2) / 1000
         key = (*setup, seed)
         if self.walked is None or self.walked[0] != key:
             self.walked = None  # free the old one first
             self.walked = key, walk.simulate(self.profile(1), *setup, seed=seed, progress=lambda f: self.progress.update(part=0.25 * f, text="Simulating the walk"))
         made = self.walked[1]
+        known = walk.survey(made.targets, surveyed, survey_error, seed)
         path = walk.track(made, drift, jitter, seed)
         out = walk.make_map(made, path, bool(q.get("focus")), lambda f, t: self.progress.update(part=0.25 + 0.75 * f, text=t))
         true, every, warnings = made.path, max(1, len(path) // 600), []
-        result = walk.score(out["points"], made.targets, (float(path[0, 0]) + walk.PIECE / 2, float(path[-1, 0]) - walk.PIECE / 2))
+        span, names = (float(path[0, 0]) + walk.PIECE / 2, float(path[-1, 0]) - walk.PIECE / 2), {k["name"] for k in known}
+        points, errors, before = out["points"], None, None
+        if known:
+            self.report("Correcting the map with the surveyed reflectors")(0.99)
+            fixed = walk.correct(out, known, drift, jitter, survey_error, setup[1])
+            before = walk.score(points, made.targets, span, names)["rmse"]
+            points, errors = fixed["points"], fixed["errors"]
+            warnings += fixed["warnings"]
+        result = walk.score(points, made.targets, span, names)
         if q.get("focus") and jitter and out["focused"] < out["pieces"] / 2:
             warnings.append(f"Autofocus helped in only {out['focused']} of {out['pieces']} pieces of the walk.")
-        xs, ys = out["xs"], out["ys"]
-        return {"image": pack(decibel(out["power"])), "x0": float(xs[0]), "x1": float(xs[-1]), "r0": float(ys[0]), "r1": float(ys[-1]), "points": out["points"], "score": result,
+        power, xs, ys = walk.draw(out, errors)
+        points = [{k: v for k, v in p.items() if k != "seen"} for p in points]
+        return {"image": pack(decibel(power)), "x0": float(xs[0]), "x1": float(xs[-1]), "r0": float(ys[0]), "r1": float(ys[-1]), "points": points, "score": result, "known": known, "corrected": errors is not None, "before": before,
                 "pieces": out["pieces"], "focused": out["focused"], "frames": len(path), "seconds": float(made.time[-1]), "warnings": warnings, "simulated": True,
                 "path": {"x": true[::every, 0].tolist(), "side_mm": (true[::every, 1] * 1000).round(2).tolist(), "up_mm": ((true[::every, 2] - walk.CARRY) * 1000).round(2).tolist()}}
 

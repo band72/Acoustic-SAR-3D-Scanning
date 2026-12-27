@@ -5,6 +5,8 @@ Its positions come from a tracker (for example a laser scanner with a motion sen
     drift    slow, over seconds: it moves and turns whole pieces, so points land in the wrong place
     jitter   quick, within a piece: it blurs the image, and autofocus can remove part of it
 
+Surveyed reflectors along the route can take out most of the drift: see correct().
+
 The radar's height above the ground is taken from the tracker, so every pixel lies on the ground.
 
 Left out: turning of the radar in the hand, errors in its mounting next to the tracker, uneven ground, and
@@ -142,12 +144,12 @@ def pieces(path: np.ndarray) -> list[slice]:
 def make_map(walk: Walk, path: np.ndarray, focus: bool = True, progress=lambda f, t: None) -> dict:
     """Image every piece of the walk with the reported path, and join them.
 
-    Returns points (x, y, strength in dB, views, spread in m), the map's power on xs and ys, and how many pieces were focused.
+    Returns points (x, y, strength in dB, views, spread in m, seen: what each piece measured), the pieces' images with
+    their middles and times, and how many pieces were focused. draw() makes one picture of them.
     """
     p, parts = walk.profile, pieces(path)
     reach = AREA[0] * np.tan(np.radians(VIEW)) - PIECE / 2
-    xs, ys = np.arange(path[0, 0], path[-1, 0], 0.01), np.linspace(*AREA, int((AREA[1] - AREA[0]) / 0.02) + 1)
-    total, weight, seen, focused = np.zeros((len(ys), len(xs))), np.zeros(len(xs)), [], 0
+    seen, images, focused = [], [], 0
     for i, part in enumerate(parts):
         at = path[part]
         middle = (at[0] + at[-1]) / 2
@@ -161,21 +163,31 @@ def make_map(walk: Walk, path: np.ndarray, focus: bool = True, progress=lambda f
         for t in core.refine(scan, out, core.find_targets(level, gx, gy, *near), gx, gy, *near):
             if AREA[0] <= t["r"] <= AREA[1] and abs(t["x"]) <= reach:
                 seen.append((t["x"] + middle[0], t["r"], level.max() * 10 ** (t["db"] / 20), i))
-        inside = np.flatnonzero(np.abs(xs - middle[0]) < reach)
-        col = np.interp(xs[inside] - middle[0], gx, np.arange(len(gx)))
-        power = level ** 2
-        a, f = np.minimum(col.astype(int), len(gx) - 2), col % 1
-        rows = np.interp(ys, gy, np.arange(len(gy)))
-        b, g = np.minimum(rows.astype(int), len(gy) - 2), (rows % 1)[:, None]
-        wide = power[:, a] * (1 - f) + power[:, a + 1] * f
-        total[:, inside] += wide[b] * (1 - g) + wide[b + 1] * g
-        weight[inside] += 1
+        images.append({"power": (level ** 2).astype(np.float32), "x": gx, "y": gy, "middle": float(middle[0]), "time": float(walk.time[part].mean())})
         many = sum(q[3] == i for q in seen)
         progress((i + 1) / len(parts), f"Piece {i + 1} of {len(parts)}: {many} bright point{'' if many == 1 else 's'}" + (f", autofocus {out['after'] / out['before']:.1f} times sharper" if out["focused"] else ""))
-    return {"points": join(seen, len(parts)), "power": total / np.maximum(weight, 1), "xs": xs, "ys": ys, "pieces": len(parts), "focused": focused}
+    return {"points": join(seen), "images": images, "pieces": len(parts), "focused": focused, "span": (float(path[0, 0]), float(path[-1, 0]))}
 
 
-def join(seen: list[tuple], count: int, reach: float = 0.12, depth_db: float = 20.0) -> list[dict]:
+def draw(made: dict, errors: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """One picture from all pieces: power, xs and ys. errors come from correct() and put each piece where it belongs."""
+    from scipy.ndimage import map_coordinates
+    xs, ys = np.arange(*made["span"], 0.01), np.linspace(*AREA, int((AREA[1] - AREA[0]) / 0.02) + 1)
+    total, weight = np.zeros((len(ys), len(xs))), np.zeros((len(ys), len(xs)))
+    for i, im in enumerate(made["images"]):
+        gx, gy = np.meshgrid(xs, ys)
+        if errors is not None:
+            at = _shift(gx.ravel() - im["middle"], gy.ravel()) @ errors[i]
+            gx, gy = gx + at[0::2].reshape(gx.shape), gy + at[1::2].reshape(gy.shape)
+        col = (gx - im["middle"] - im["x"][0]) / (im["x"][1] - im["x"][0])
+        row = (gy - im["y"][0]) / (im["y"][1] - im["y"][0])
+        inside = (col >= 0) & (col <= len(im["x"]) - 1)
+        total += np.where(inside, map_coordinates(im["power"], [row, col], order=1, mode="nearest"), 0)
+        weight += inside
+    return total / np.maximum(weight, 1), xs, ys
+
+
+def join(seen: list[tuple], reach: float = 0.12, depth_db: float = 20.0) -> list[dict]:
     """One point for each target from the pieces that saw it. A target must show up in at least two pieces."""
     points, left = [], sorted(seen, key=lambda q: -q[2])
     top = left[0][2] if left else 1.0
@@ -192,11 +204,128 @@ def join(seen: list[tuple], count: int, reach: float = 0.12, depth_db: float = 2
             continue
         at = np.array([q[:2] for q in group.values()])
         points.append({"x": float(at[:, 0].mean()), "y": float(at[:, 1].mean()), "strength": float(20 * np.log10(size / top)), "views": len(group),
-                       "spread": float(np.sqrt(np.sum(at.var(axis=0))))})
+                       "spread": float(np.sqrt(np.sum(at.var(axis=0)))), "seen": [(k, q[0], q[1]) for k, q in group.items()]})
     return points
 
 
-def score(points: list[dict], targets: list[dict], span: tuple[float, float]) -> dict:
-    """Compare the map's points with the true reflectors that the walk passed."""
+# ---- surveyed reflectors ----
+
+def survey(targets: list[dict], count: int, error: float, seed: int = 1) -> list[dict]:
+    """Pick `count` reflectors, evenly along the walk, and give their positions as a survey would, with this RMS error (m)."""
+    if count == 0:
+        return []
+    if len(targets) < 4:
+        raise ValueError("this walk passes too few reflectors to survey any. Walk at least 3.2 m, or survey 0")
+    if not 2 <= count <= len(targets) - 2:
+        raise ValueError(f"this walk passes {len(targets)} reflectors. Survey 0, or 2 to {len(targets) - 2} of them, so that at least 2 are left to check the result")
+    if not 0 <= error <= 0.1:
+        raise ValueError("the survey error must be 0 to 100 mm")
+    rng, order = np.random.default_rng([seed, 11]), sorted(targets, key=lambda t: t["x"])
+    return [{"name": t["name"], "x": t["x"] + error * rng.normal(), "y": t["y"] + error * rng.normal()} for t in (order[i] for i in np.linspace(0, len(order) - 1, count).round().astype(int))]
+
+
+def _shift(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """How far a point is misplaced, per unit of a piece's path error. Rows: along and outward for each point in turn.
+
+    x is measured from the middle of the piece. The columns are the path's error along, outward and up in the middle of
+    the piece, then how fast each of these changes per meter walked. Both follow from keeping the measured distance, and
+    its change along the piece, the same for the true path and the reported one.
+    """
+    one, zero, h = np.ones(len(x)), np.zeros(len(x)), CARRY
+    along = np.array([one, zero, zero, -x, -y, h * one])
+    outward = np.array([zero, one, -h / y, x * x / y, x, -h * x / y])
+    return np.stack([along.T, outward.T], axis=1).reshape(-1, 6)
+
+
+def _expected(times: np.ndarray, speed: float, drift: float, jitter: float) -> np.ndarray:
+    """Covariance of the path errors of all pieces, from the tracker's stated errors. Drift is taken to last about DRIFT_S seconds."""
+    apart, w2 = times[:, None] - times, 2 * DRIFT_S ** 2
+    same = drift ** 2 * np.exp(-apart ** 2 / (2 * w2))
+    slope = same * apart / w2 / speed  # error in one piece with the slope in another
+    slopes = same * (1 / w2 - (apart / w2) ** 2) / speed ** 2
+    n, eye = len(times), np.eye(len(times))
+    # Quick errors last about 0.18 s, so a piece averages a few of them
+    few = max(1.0, PIECE / speed / (2 * np.sqrt(np.pi) * JITTER_S))
+    own, own_slope = jitter ** 2 / few, 12 * jitter ** 2 / few / PIECE ** 2
+    cov = np.zeros((6 * n, 6 * n))
+    for k in range(3):
+        a, b = np.arange(n) * 6 + k, np.arange(n) * 6 + 3 + k
+        cov[np.ix_(a, a)] = same + (own + 1e-10) * eye
+        cov[np.ix_(b, b)] = slopes + (own_slope + 1e-10) * eye
+        cov[np.ix_(a, b)] = slope
+        cov[np.ix_(b, a)] = slope.T
+    return cov
+
+
+def correct(made: dict, known: list[dict], drift: float, jitter: float, known_error: float, speed: float) -> dict:
+    """Use surveyed reflectors to take the tracker's errors out of the map.
+
+    All pieces and all points are solved together: a point seen in several pieces must land in one place, and the
+    surveyed ones where the survey put them. Errors in between are filled in from the tracker's stated errors.
+    Returns points as before with error (expected, m) and surveyed (its name or None), the errors of each piece, and warnings.
+    """
+    points, images, warnings, n = made["points"], made["images"], [], len(made["images"])
+    free = list(range(len(points)))
+    names = {}
+    for q in known:
+        near = min(free, key=lambda i: np.hypot(points[i]["x"] - q["x"], points[i]["y"] - q["y"]), default=None)
+        if near is None or np.hypot(points[near]["x"] - q["x"], points[near]["y"] - q["y"]) > max(0.15, min(0.35, 5 * drift)):
+            warnings.append(f"{q['name']} was surveyed, but the radar did not find it near that place.")
+        else:
+            names[near] = q
+            free.remove(near)
+    if len(names) < 2:
+        return {"points": [{**p, "error": None, "surveyed": None} for p in points], "errors": None, "warnings": [*warnings, "Fewer than two surveyed reflectors were found, so the map was not corrected."]}
+    size, rows, right, weight = 6 * n + 2 * len(points), [], [], []
+    for j, p in enumerate(points):
+        for i, x, y in p["seen"]:
+            block = np.zeros((2, size))
+            block[:, 6 * i:6 * i + 6] = _shift(np.array([x - images[i]["middle"]]), np.array([y]))
+            block[[0, 1], [6 * n + 2 * j, 6 * n + 2 * j + 1]] = 1
+            rows.append(block)
+            right += [x, y]
+            weight += [1 / (0.001 + 2 * jitter + 0.05 * drift), 1 / (0.001 + jitter + 0.02 * drift)]  # left after _shift(), from simulated walks
+    many = len(right)
+    prior = np.zeros((size, size))
+    prior[:6 * n, :6 * n] = np.linalg.inv(_expected(np.array([im["time"] for im in images]), speed, max(drift, 0.0005), jitter))
+    placed = max(known_error, 0.0005)
+
+    def solve(using):
+        fixed = np.zeros((2 * len(using), size))
+        for k, j in enumerate(using):
+            fixed[[2 * k, 2 * k + 1], [6 * n + 2 * j, 6 * n + 2 * j + 1]] = 1
+        a = np.vstack([*rows, fixed])
+        b = np.array(right + [names[j][c] for j in using for c in ("x", "y")])
+        w = np.array(weight + [1 / placed] * (2 * len(using)))
+        trust = w ** 2
+        for _ in range(10):  # a measurement far from the rest gets less say; the survey keeps its full weight
+            cov = np.linalg.inv((a * trust[:, None]).T @ a + prior)
+            best = cov @ (a.T @ (b * trust))
+            trust[:many] = w[:many] ** 2 / (1 + ((b - a @ best)[:many] * w[:many] / 2.5) ** 2)
+        return best, cov
+
+    best, cov = solve(list(names))
+    worst = (4.0, None)
+    for j, q in names.items() if len(names) > 2 else ():  # does each one agree with what the others say?
+        other, spread = solve([i for i in names if i != j])
+        k = 6 * n + 2 * j
+        off = np.hypot(other[k] - q["x"], other[k + 1] - q["y"])
+        sigmas = off / np.sqrt(spread[k, k] + spread[k + 1, k + 1] + 2 * placed ** 2)
+        if off > 0.02 and sigmas > worst[0]:
+            worst = sigmas, f"{q['name']} does not fit the other surveyed reflectors: it is off by {off * 1000:.0f} mm. Check the survey."
+    if worst[1]:
+        warnings.append(worst[1])
+    out = []
+    for j, p in enumerate(points):
+        k = 6 * n + 2 * j
+        out.append({**p, "x": float(best[k]), "y": float(best[k + 1]), "error": float(np.sqrt(cov[k, k] + cov[k + 1, k + 1])), "surveyed": names[j]["name"] if j in names else None})
+    return {"points": out, "errors": best[:6 * n].reshape(n, 6), "warnings": warnings}
+
+
+def score(points: list[dict], targets: list[dict], span: tuple[float, float], leave_out: set[str] = frozenset()) -> dict:
+    """Compare the map's points with the true reflectors that the walk passed. Surveyed ones in leave_out are not counted."""
+    used = [t for t in targets if t["name"] in leave_out]
+    points = [q for q in points if all(np.hypot(q["x"] - t["x"], q["y"] - t["y"]) > REACH for t in used)]
+    targets = [t for t in targets if t["name"] not in leave_out]
     out = core.compare([{"x": q["x"], "r": q["y"]} for q in points], [t for t in targets if span[0] <= t["x"] <= span[1]], REACH)
     return {**out, "extra": len(points) - out["matched"]}

@@ -69,8 +69,9 @@ def results(action: str, out: dict) -> list[str]:
                 *listed(out["points"], lambda i, q: f"Point {i}: x {q['x']:.3f}, y {q['y']:.3f}, z {q['z']:.3f} m, height error about {mm(q['error_z'])}")]
     if action == "walk":
         s = out["score"]
-        return [f"Found {s['matched']} of {len(s['rows'])} reflectors and {s['extra']} false points" + (f", typical error {mm(s['rmse'])}" if s["matched"] else ""),
-                *listed(out["points"], lambda i, q: f"Point {i}: x {q['x']:.3f}, y {q['y']:.3f} m, seen in {q['views']} pieces")]
+        fixed = [f"{len(out['known'])} surveyed reflectors corrected the map: {mm(out['before'])} before, {mm(s['rmse'])} after"] if out["corrected"] and out["before"] and s["matched"] else []
+        return [*fixed, f"Found {s['matched']} of {len(s['rows'])} {'other ' if out['known'] else ''}reflectors and {s['extra']} false points" + (f", typical error {mm(s['rmse'])}" if s["matched"] else ""),
+                *listed(out["points"], lambda i, q: f"Point {i}: x {q['x']:.3f}, y {q['y']:.3f} m, seen in {q['views']} pieces" + (", surveyed" if q.get("surveyed") else ""))]
     if action == "export":
         return [f"Saved {out['name']}"]
     return []

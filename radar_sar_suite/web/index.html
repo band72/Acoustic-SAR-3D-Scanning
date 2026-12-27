@@ -166,13 +166,17 @@
       <label>Slow drift (mm)<input name="drift_mm" type="number" step="any" value="20"></label>
       <label>Quick errors (mm)<input name="jitter_mm" type="number" step="any" value="0.5"></label>
       <label class="check"><input name="focus" type="checkbox" checked>Correct quick errors with autofocus</label>
+      <h2>Surveyed reflectors</h2>
+      <label>How many (0 for none)<input name="surveyed" type="number" step="1" min="0" value="3"></label>
+      <label>Survey error (mm)<input name="survey_mm" type="number" step="any" min="0" value="2"></label>
+      <p class="hint">Reflectors with a known position, spread along the walk. They take most of the drift out of the map. Accuracy is checked only on the others.</p>
       <label>Random seed<input name="seed" type="number" step="1" min="0" value="1"></label>
       <button>Walk and map</button>
       <p class="hint">Someone carries the radar past reflectors on flat ground while a tracker, such as a laser scanner with a motion sensor, reports the path. Slow drift puts points in the wrong place. Quick errors blur the image. Both are typical (RMS) sizes in each direction.</p>
     </form>
     <div>
       <div id="walkout"></div>
-      <figure><figcaption>Map from above. Green rings are the true reflectors, orange dots are the points found.</figcaption><canvas id="walkmap"></canvas></figure>
+      <figure><figcaption>Map from above. Green rings are the true reflectors, blue squares the surveyed ones, orange dots the points found.</figcaption><canvas id="walkmap"></canvas></figure>
       <figure id="walkpathfig" hidden><figcaption>How the radar really moved up and down, in mm</figcaption><canvas id="walkpath" height="170"></canvas></figure>
       <div id="walklist" class="scroll"></div>
     </div>

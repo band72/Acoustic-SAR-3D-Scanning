@@ -25,10 +25,12 @@
 <h2>View</h2>${group('mode', [['follow', 'Follow'], ['rover', 'On board'], ['orbit', 'Free'], ['top', 'Overhead']], st.mode)}${group('show', [['scene', 'Scene'], ['both', 'Scene + points'], ['points', 'Points only']], st.show)}
 <label>Color points by <select id="color"><option value="sensor">sensor</option><option value="error">position error</option><option value="height">height</option></select></label><p id="key" style="margin-top:4px"></p>
 <h2>Sensors</h2>${Object.entries(P.SENSORS).map(([k, s]) => `<label class="ck"><input type="checkbox" data-s="${k}" checked><i style="background:rgb(${COL[k].map(v => v * 255 | 0)})"></i>${s.name}</label>`).join('')}
+<h2>Positioning</h2>${indoor ? '' : group('gps', [['vslam', 'RTK + visual SLAM'], ['rtk', 'RTK, never lost']].concat(id === 'park' ? [] : [['site', 'Weak RTK, no SLAM']]), 'vslam')}<p id="gpsnote"></p>
 <h2>Conditions</h2>${group('time', times, 'day')}${slider('vis', indoor ? 'Smoke visibility' : 'Fog visibility', 1, 3.3, 0.05, 3.3)}${indoor ? '' : slider('rain', 'Rain', 0, 50, 1, 0)}${slider('temp', 'Air temperature', -10, 40, 1, sim.env.tempC)}${slider('rh', 'Humidity', 10, 100, 5, sim.env.rh)}
+<h2>Camera</h2><label class="ck"><input type="checkbox" id="mv" checked>Combine views while driving</label>
 <h2>Radar</h2>${slider('ap', 'Synthetic aperture', 0.2, 4, 0.1, 1)}${slider('mo', 'Uncorrected motion', 0, 1, 0.05, 0.2)}<p id="focus"></p>
 <h2>Export</h2><div class="row"><button id="csv">CSV with true positions</button><button id="ply">PLY point cloud</button></div>
-<p id="note">Positioning: ${S.gnss.label}. All readings are simulated. The model values are assumptions listed in README.md.</p>`;
+<p id="note">All readings are simulated. The model values are assumptions listed in README.md.</p>`;
 
     // Points: a ring buffer, so memory stays fixed on long runs
     const pos = new Float32Array(MAX * 3), col = new Float32Array(MAX * 3), geo = new T.BufferGeometry(), store = new Array(MAX); let head = 0, count = 0;
@@ -51,18 +53,21 @@
     };
     let envKey = ''; const applyEnv = () => { readControls(); const k = [st.time, sim.env.visM.toFixed(0), sim.env.rain > 0].join(); if (k !== envKey) { envKey = k; view.setConditions(sim.env, st.time); } };
     const applyShow = () => { view.world.visible = st.show !== 'points'; view.sky.visible = !indoor && st.show !== 'points'; cloud.visible = st.show !== 'scene'; pm.size = st.show === 'points' ? 0.06 : 0.045; if (!indoor) view.scene.background = st.show === 'points' ? new T.Color(0x14171a) : null; };
+    const gpsNote = () => { if (sim.cfg.positioning !== 'vslam') { $('#gpsnote').textContent = sim.gnss.label + '.'; return; }
+      const pct = sim.time ? Math.round(100 * sim.fixTime / sim.time) : 100; $('#gpsnote').textContent = `${sim.fixed ? 'RTK fixed.' : `No RTK fix for ${sim.gap.toFixed(0)} m. ${sim.canSee ? 'Visual SLAM and weak RTK are holding position.' : 'Too dark or foggy for the camera, so wheels and weak RTK only.'}`} Sky visible: ${Math.round(100 * sim.skyAt(sim.s))}%. Fixed for ${pct}% of the run, longest gap ${sim.maxGap.toFixed(0)} m.`; };
     const applyMode = () => { orbit.enabled = st.mode === 'orbit' || st.mode === 'top'; const p = sim.pose, H = S.half; if (view.outsideView) view.outsideView.visible = !orbit.enabled; if (st.mode === 'top') { cam.position.set(0, H * (indoor ? 1.45 : 1.6), H * (indoor ? 0.75 : 0.85)); orbit.target.set(0, 0, 0); } else if (st.mode === 'orbit') { cam.position.set(p.x - Math.cos(p.yaw) * 6, p.y + (indoor ? 2.3 : 4), p.z - Math.sin(p.yaw) * 6); orbit.target.set(p.x, p.y + 1, p.z); } orbit.update(); first = true; };
     let first = true;
 
-    document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st[b.dataset.g] = b.dataset.v; document.querySelectorAll(`[data-g=${b.dataset.g}]`).forEach(o => o.setAttribute('aria-pressed', o === b)); if (b.dataset.g === 'time') applyEnv(); else if (b.dataset.g === 'show') applyShow(); else applyMode(); });
+    document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st[b.dataset.g] = b.dataset.v; document.querySelectorAll(`[data-g=${b.dataset.g}]`).forEach(o => o.setAttribute('aria-pressed', o === b)); if (b.dataset.g === 'gps') { sim.cfg.positioning = st.gps; gpsNote(); $('#reset').click(); } else if (b.dataset.g === 'time') applyEnv(); else if (b.dataset.g === 'show') applyShow(); else applyMode(); });
     document.querySelectorAll('[data-s]').forEach(c => c.onchange = () => { sim.cfg.on[c.dataset.s] = c.checked; });
     document.querySelectorAll('#side input[type=range]').forEach(i => i.oninput = applyEnv);
+    $('#mv').onchange = e => { sim.cfg.multiview = e.target.checked; $('#reset').click(); };
     $('#color').onchange = e => { st.color = e.target.value; recolor(); };
     $('#run').onclick = () => { st.run = !st.run; $('#run').textContent = st.run ? 'Pause' : 'Resume'; };
     $('#reset').onclick = () => { sim.reset(); head = count = 0; st.moved = 0; geo.setDrawRange(0, 0); applyMode(); table(); };
     $('#fold').onclick = () => { const c = $('#side').classList.toggle('closed'); $('#fold').textContent = c ? 'Controls' : 'Hide'; $('#fold').setAttribute('aria-expanded', !c); };
     const save = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text])); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
-    $('#csv').onclick = () => { const e = sim.env, L = [`# SIMULATED DATA scene=${id} seed=${sim.seed} temp_c=${e.tempC} rh_pct=${e.rh} visibility_m=${e.visM.toFixed(0)} rain_mm_h=${e.rain} light=${e.light} aperture_m=${sim.cfg.apertureM} motion_mm=${sim.cfg.motionMm}`, 'time_s,sensor,x_m,y_up_m,z_m,true_x_m,true_y_m,true_z_m,range_m,range_error_m,position_error_m,snr_db,material']; for (let i = 0; i < count; i++) { const p = store[i]; L.push([p.t.toFixed(1), p.s, p.x.toFixed(3), p.y.toFixed(3), p.z.toFixed(3), p.tx.toFixed(3), p.ty.toFixed(3), p.tz.toFixed(3), p.R.toFixed(3), p.dr.toFixed(4), p.e.toFixed(4), p.snr.toFixed(1), p.mat].join()); } save(`simulated_${id}_seed${sim.seed}.csv`, L.join('\n') + '\n'); };
+    $('#csv').onclick = () => { const e = sim.env, L = [`# SIMULATED DATA scene=${id} seed=${sim.seed} temp_c=${e.tempC} rh_pct=${e.rh} visibility_m=${e.visM.toFixed(0)} rain_mm_h=${e.rain} light=${e.light} camera=${sim.cfg.multiview ? 'multiview' : 'stereo'} positioning=${indoor ? 'drift' : sim.cfg.positioning} aperture_m=${sim.cfg.apertureM} motion_mm=${sim.cfg.motionMm}`, 'time_s,sensor,x_m,y_up_m,z_m,true_x_m,true_y_m,true_z_m,range_m,range_error_m,position_error_m,snr_db,material']; for (let i = 0; i < count; i++) { const p = store[i]; L.push([p.t.toFixed(1), p.s, p.x.toFixed(3), p.y.toFixed(3), p.z.toFixed(3), p.tx.toFixed(3), p.ty.toFixed(3), p.tz.toFixed(3), p.R.toFixed(3), p.dr.toFixed(4), p.e.toFixed(4), p.snr.toFixed(1), p.mat].join()); } save(`simulated_${id}_seed${sim.seed}.csv`, L.join('\n') + '\n'); };
     $('#ply').onclick = () => { const L = ['ply', 'format ascii 1.0', 'comment SIMULATED DATA, z up', `element vertex ${count}`, 'property float x', 'property float y', 'property float z', 'property uchar red', 'property uchar green', 'property uchar blue', 'end_header']; for (let i = 0; i < count; i++) { const p = store[i]; L.push(`${p.x.toFixed(3)} ${(-p.z).toFixed(3)} ${p.y.toFixed(3)} ${[0, 1, 2].map(k => Math.round(255 * Math.min(1, col[i * 3 + k]))).join(' ')}`); } save(`simulated_${id}_seed${sim.seed}.ply`, L.join('\n') + '\n'); };
 
     const cm = v => isFinite(v) ? (v * 100).toFixed(1) + ' cm' : '–';
@@ -78,7 +83,7 @@
       else { orbit.update(); return; }
       const a = first || st.mode === 'rover' ? 1 : Math.min(1, dt * 4 * st.rate); cam.position.lerp(want, a); look.lerp(aim, a); cam.lookAt(look); first = false;
     }
-    applyEnv(); applyShow(); applyMode(); recolor();
+    applyEnv(); applyShow(); applyMode(); recolor(); gpsNote();
     for (let i = 0, n = (Number(q.get('skip')) || 0) * 10; i < n; i++) step(0.1); // ?skip=60 starts one minute in
     first = true; table(); load.remove();
     let last = performance.now(), acc = 0, frame = 0, tick = 0;
@@ -88,7 +93,7 @@
       if (st.run) { acc += dt * st.rate; while (acc >= 1 / 30) { acc -= 1 / 30; const s0 = sim.s; sim.stepPose(1 / 30); S.stepMovers(1 / 30, sim.pose); st.moved += sim.s - s0; if (++tick % 3 === 0) push(sim.scan(0.1)); } }
       view.update(sim.time, sim.pose, st.moved); moveCamera(dt); view.draw(frame);
       for (const a of [geo.attributes.position, geo.attributes.color]) { a.updateRange.offset = 0; a.updateRange.count = -1; }
-      if (frame++ % 30 === 0) table(); requestAnimationFrame(loop);
+      if (frame++ % 30 === 0) { table(); gpsNote(); } requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   }

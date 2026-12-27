@@ -17,6 +17,11 @@ check('speed of sound at 20 C', near(P.speedOfSound(20), 343.21, 0.02));
   check('ray hits ellipsoid', near(P.hitShape([0, 1, 0], [1, 0, 0], { k: 'ell', x: 5, y: 1, z: 0, rx: 2, ry: 1, rz: 1 }).t, 3, 1e-9));
 }
 const { execFile } = require('child_process');
+{ // camera depth error against the textbook stereo formula, z^2 * disparity / (focal * baseline)
+  const s = new P.Simulator(SCENES.park(), 1), y = s.pose.yaw, side = [Math.cos(y + Math.PI / 4), 0, Math.sin(y + Math.PI / 4)], ahead = [Math.cos(y), 0, Math.sin(y)];
+  s.cfg.multiview = false; check('single stereo pair at 10 m', near(s.cameraSigma(10, side), 100 * 0.25 / (1060 * 0.12), 1e-9), (s.cameraSigma(10, side) * 100).toFixed(1) + ' cm');
+  s.cfg.multiview = true; check('combined views help sideways, not straight ahead', s.cameraSigma(10, side) < 0.05 && s.cameraSigma(10, ahead) > 0.19, `${(s.cameraSigma(10, side) * 100).toFixed(1)} and ${(s.cameraSigma(10, ahead) * 100).toFixed(1)} cm`);
+}
 const rows = [];
 function layoutChecks(id) {
   const S = SCENES[id](), W = new P.World(S);
@@ -46,19 +51,19 @@ function layoutChecks(id) {
   check(`${id}: rover route is clear`, clear > 0.4, `${clear.toFixed(2)} m, nearest ${where}; route ${S.length.toFixed(0)} m`);
 }
 function measure(id, cond) {
-  const per = { };
+  const per = { }, fix = [];
   for (const seed of [1, 2, 3, 4, 5]) {
     const sim = new P.Simulator(SCENES[id](), seed);
-    if (cond !== 'clear') Object.assign(sim.env, { light: 0.03, visM: 25 });
+    const mode = { 'weak RTK': 'site', 'ideal RTK': 'rtk' }[cond]; if (mode) { sim.cfg.positioning = mode; sim.reset(); } if (cond === 'dark + fog') Object.assign(sim.env, { light: 0.03, visM: 25 });
     for (let k = 0; k < Math.min(1200, sim.scene.length / 0.12); k++) { sim.stepPose(0.1); sim.scene.stepMovers(0.1, sim.pose); sim.scan(0.1); }
-    const r = sim.summary(); for (const s in r) (per[s] = per[s] || []).push(r[s]);
+    const r = sim.summary(); fix.push([100 * sim.fixTime / sim.time, sim.maxGap]); for (const s in r) (per[s] = per[s] || []).push(r[s]);
   }
   for (const s in per) {
     const m = k => per[s].reduce((a, r) => a + (r[k] || 0), 0) / 5;
-    rows.push([id, cond, s, Math.round(m('points')), (m('detect') * 100).toFixed(1), (m('rangeRmse') * 100).toFixed(1), (m('rmse') * 100).toFixed(1), (m('p95') * 100).toFixed(0), Math.round(m('moving')), Math.round(m('ghost'))]);
+    rows.push([id, cond, s, Math.round(m('points')), (m('detect') * 100).toFixed(1), (m('rangeRmse') * 100).toFixed(1), (m('rmse') * 100).toFixed(1), (m('p95') * 100).toFixed(0), Math.round(m('moving')), Math.round(m('ghost')), cond.includes('RTK') || id === 'office' ? '' : fix[0][0].toFixed(0), cond.includes('RTK') || id === 'office' ? '' : fix[0][1].toFixed(0)]);
   }
 }
-const head = ['scene', 'condition', 'sensor', 'points', 'detected_pct', 'range_rmse_cm', 'position_rmse_cm', 'position_p95_cm', 'moving_removed', 'ghost_points'];
+const head = ['scene', 'condition', 'sensor', 'points', 'detected_pct', 'range_rmse_cm', 'position_rmse_cm', 'position_p95_cm', 'moving_removed', 'ghost_points', 'rtk_fixed_pct', 'longest_gap_m'];
 if (process.argv[2] === '--job') {
   const [, , , id, cond] = process.argv;
   if (cond === 'layout') layoutChecks(id); else { measure(id, cond); process.stdout.write(JSON.stringify(rows)); }
@@ -66,11 +71,12 @@ if (process.argv[2] === '--job') {
 }
 const job = (id, cond) => new Promise(res => execFile(process.execPath, [__filename, '--job', id, cond], (e, out, err) => { if (e) { bad++; if (err) console.log(err); } res(out); }));
 (async () => {
-  const ids = Object.keys(SCENES), conds = ['clear', 'dark + fog'];
+  const ids = Object.keys(SCENES), conds = ['clear', 'dark + fog', 'ideal RTK', 'weak RTK'];
   for (const out of await Promise.all(ids.map(id => job(id, 'layout')))) process.stdout.write(out.split('\n').filter(l => /^(ok|FAIL) +(forest|park|city|office)/.test(l)).join('\n') + '\n');
-  const res = await Promise.all(ids.flatMap(id => conds.map(c => job(id, c))));
+  const runs = ids.flatMap(id => conds.filter(c => id !== 'office' ? c !== 'weak RTK' || id !== 'park' : !c.includes('RTK')).map(c => [id, c]));
+  const res = await Promise.all(runs.map(r => job(...r)));
   for (const r of res) { const i = r.indexOf('[['); if (i >= 0) rows.push(...JSON.parse(r.slice(i))); }
-  check('every scene produced statistics', rows.length === ids.length * conds.length * 4, rows.length + ' rows');
+  check('every scene produced statistics', rows.length === runs.length * 4, rows.length + ' rows');
   console.log('\n' + [head, ...rows].map(r => r.map((c, i) => String(c).padEnd([8, 11, 9][i] || 17)).join(' ')).join('\n'));
   if (process.argv.includes('--write')) require('fs').writeFileSync(__dirname + '/simulated_results.csv', [head, ...rows].map(r => r.join(',')).join('\n') + '\n');
   console.log(bad ? `\n${bad} check(s) failed` : '\nAll checks passed');

@@ -18,7 +18,8 @@ Open [index.html](index.html) in a browser to choose one. The pages need an inte
 - Each reading is a ray traced against the scene's geometry, including moving people and vehicles.
 - The mapping step sees only noisy ranges and an imperfect rover position, never the true surface.
 - Fog, rain, darkness, temperature, humidity, glass and leaves affect each sensor differently.
-- Positioning suits the place: RTK in the open, worse under trees and between buildings, and drift indoors.
+- Outdoors the rover uses **RTK + visual SLAM**. The simulator checks how much sky the antenna sees past trees and buildings. With a fix, position is good to 1.4 cm horizontally and 2.0 cm vertically. Without one, visual SLAM carries the position and weak RTK limits its drift. In darkness or thick fog the camera cannot track, so only the wheels help.
+- For comparison, choose **RTK, never lost** (best case) or **Weak RTK, no SLAM**. Indoors there is no satellite signal, so position drifts.
 
 ## Sensor models
 
@@ -26,12 +27,13 @@ Open [index.html](index.html) in a browser to choose one. The pages need an inte
 |---|---|---|
 | 79 GHz radar | Radar equation, 4 GHz bandwidth, speckle, rain, fog and leaf loss | Poor height accuracy; blurs if motion is not corrected |
 | 21 kHz acoustic | Full ISO 9613-1 absorption, 16 microphones, 10° beam, one ping in the air at a time | Few points; direction known only to the beam width |
-| Stereo camera | 12 cm baseline, 0.25 pixel matching error | Fails in darkness, fog and on blank walls; sees through glass |
+| Stereo camera | 12 cm baseline, 0.25 pixel matching error; combines views over 2 m of travel by default, with 0.02° and 3 mm relative pose error | Weakest straight ahead; fails in darkness, fog and on blank walls; sees through glass |
 | Reference LiDAR | 2 cm range noise | Sees through glass; weakened by fog |
 
 ## Assumptions and limits
 
 - Material reflectivity, leaf density and positioning errors are representative values chosen for this model. They are not measurements. They are at the top of `physics.js` and in each scene in `scenes.js`.
+- An RTK fix is assumed to need 35% of the sky, and takes 5 seconds to return. SLAM drift is 1% of distance, and wheel drift 3%. The forest results depend strongly on these values.
 - SAR is modeled by its resolution and focusing loss. The pages do not form SAR images from raw radar signals.
 - Leaves are traced as porous volumes, and people and vehicles as simple shapes, so a point can sit slightly off the drawn surface.
 - Small decoration is drawn but not scanned: grass tufts, awnings, signs and everything outside the survey area.
@@ -44,7 +46,7 @@ node validate.js          # run the checks and print the statistics
 node validate.js --write  # also update simulated_results.csv
 ```
 
-This tests the physics against known values, compares the fast ray tracer with a brute-force one, and confirms that the rover's route is clear. It then averages five random seeds per scene, in clear conditions and in darkness with 25 m fog.
+This tests the physics against known values, compares the fast ray tracer with a brute-force one, and confirms that the rover's route is clear. It then averages five random seeds per scene, in clear conditions and in darkness with 25 m fog. The outdoor scenes are also run with the other positioning modes.
 
 ## Files
 

@@ -164,8 +164,8 @@
     const trail = loop(48, a => { const r = 27 + 6 * Math.sin(3 * a + 0.6) + 3 * Math.cos(2 * a); return [r * Math.cos(a), r * Math.sin(a)]; });
     const S = new Scene({
       id: 'forest', title: 'Forest', half, trail, noiseDb: 42,
-      blurb: 'Mixed woodland on uneven ground. Leaves block radar and ultrasound, and the canopy weakens satellite positioning.',
-      gnss: { h: 0.25, v: 0.40, yaw: 0.8, label: 'RTK float under canopy, about 25 cm' }, env: { tempC: 14, rh: 75 },
+      blurb: 'Mixed woodland on uneven ground. Leaves block radar and ultrasound, and real tree cover often breaks an RTK fix.',
+      gnss: { h: 0.25, v: 0.40, yaw: 0.8, label: 'RTK float under trees: about 25 cm horizontal, 40 cm vertical (assumed)' }, env: { tempC: 14, rh: 75 },
       ground: (x, z) => (f(x * 0.035 + 20, z * 0.035 + 20) - 0.5) * 7 + (f(x * 0.3, z * 0.3) - 0.5) * 0.25,
       groundMat: () => 'soil'
     });
@@ -234,8 +234,8 @@
     const rng = makeRng(37), half = 55;
     const S = new Scene({
       id: 'city', title: 'City street', half, flat: true, noiseDb: 55,
-      blurb: 'A signalled junction with shops, parked cars and traffic. Tall buildings reflect satellite signals, and moving objects leave ghosts in the map.',
-      gnss: { h: 0.06, v: 0.10, yaw: 0.4, label: 'RTK with street-canyon multipath, about 6 cm' }, env: { tempC: 18, rh: 50 },
+      blurb: 'A signalled junction with shops, parked cars and traffic. Tall buildings can disturb RTK, and moving objects leave ghosts in the map.',
+      gnss: { h: 0.06, v: 0.10, yaw: 0.4, label: 'RTK disturbed by buildings: about 6 cm horizontal, 10 cm vertical (assumed)' }, env: { tempC: 18, rh: 50 },
       groundMat: () => 'asphalt', raised: (x, z) => Math.abs(x) > 6 && Math.abs(z) > 6 ? 0.15 : 0
     });
     S.buildings = [];

@@ -227,36 +227,80 @@
     camera:   { name: 'Stereo camera', maxR: 25 }
   };
 
+  /* RTK fixed: 1.4 cm horizontal and 2.0 cm vertical, the limits in the calibration checklist. */
+  const RTK_FIXED = { h: 0.014, v: 0.020, yaw: 0.15, label: 'GPS RTK fixed: 1.4 cm horizontal, 2.0 cm vertical, 0.15° heading' };
+
+  /* RTK + visual SLAM. A dependable fix is assumed to need about 10 of 28 satellites, so 35 % of the sky.
+   * In the gaps SLAM carries the position, and the weaker unfixed RTK signal limits its drift.
+   * Drift rates are fractions of distance travelled. Road benchmarks of stereo SLAM give about 0.7-1.15 %. */
+  const FUSION = { minSky: 0.35, refixS: 5, slamDrift: 0.01, wheelDrift: 0.03, yawPerM: 0.0027 };
+
   class Simulator {
     constructor(scene, seed = 1) {
       this.scene = scene; this.world = new World(scene); this.seed = seed;
       this.env = Object.assign({ tempC: 20, rh: 50, visM: 20000, rain: 0, light: 1 }, scene.env);
-      this.cfg = { apertureM: 1, motionMm: 0.2, speed: 1.2, on: { lidar: true, radar: true, acoustic: true, camera: true } };
+      this.cfg = { apertureM: 1, motionMm: 0.2, speed: 1.2, positioning: scene.gnss.drift ? 'site' : 'vslam', multiview: true, on: { lidar: true, radar: true, acoustic: true, camera: true } };
       this.reset();
     }
+    /* Indoors there is no satellite signal, so RTK is never available there. */
+    get gnss() { return this.cfg.positioning !== 'site' && !this.scene.gnss.drift ? RTK_FIXED : this.scene.gnss; }
     reset() {
       this.rng = makeRng(this.seed); this.time = 0; this.s = 0; this.pingClock = 0;
       this.err = { x: 0, y: 0, z: 0, yaw: 0 };
-      if (!this.scene.gnss.drift) {
-        const p = this.scene.gnss, r = this.rng;
+      if (!this.gnss.drift) {
+        const p = this.gnss, r = this.rng;
         this.err = { x: r.normal() * p.h, y: r.normal() * p.v, z: r.normal() * p.h, yaw: r.normal() * p.yaw * DEG };
       }
+      this.fixed = true; this.refix = 0; this.fixTime = 0; this.gap = 0; this.maxGap = 0; this.weak = null;
       this.tempErr = this.rng.normal() * 0.5;
       this.stats = {};
       for (const k in SENSORS) this.stats[k] = { shots: 0, n: 0, sr: 0, sr2: 0, e2: 0, h: new Uint32Array(400), dyn: 0, ghost: 0 };
       this.scene.resetMovers();
       this.pose = this.scene.pathAt(0);
     }
+    /* Share of the sky above 15 degrees that the antenna sees at distance s along the route. */
+    skyAt(s) {
+      if (!this.sky) {
+        this.sky = Array.from({ length: Math.ceil(this.scene.length) }, (_, i) => {
+          const p = this.scene.pathAt(i), o = [p.x, p.y + 1.25, p.z]; let open = 0;
+          for (let k = 0; k < 48; k++) { // equal-area directions, always the same
+            const y = Math.sin(15 * DEG) + (1 - Math.sin(15 * DEG)) * (k + 0.5) / 48, a = k * 2.39996, c = Math.sqrt(1 - y * y), T = this.world.trace(o, [c * Math.cos(a), y, c * Math.sin(a)], 90);
+            if (!T.solid && leafPath(T.leaves, 90) < 3) open++;
+          }
+          return open / 48;
+        });
+      }
+      return this.sky[Math.floor(((s % this.scene.length) + this.scene.length) % this.scene.length) % this.sky.length];
+    }
+    /* Can the camera track features 5 m away in this light and air? */
+    get canSee() { return 0.9 * this.env.light * Math.exp(-5 * opticalExtinction(this.env.rain, this.env.visM)) >= 0.08; }
+    updateFix(dt) {
+      if (this.skyAt(this.s) < FUSION.minSky) this.refix = FUSION.refixS; else this.refix = Math.max(0, this.refix - dt);
+      const was = this.fixed; this.fixed = this.refix <= 0;
+      if (this.fixed) { this.fixTime += dt; return; }
+      const r = this.rng, g = this.scene.gnss, sd = [g.h, g.v, g.h];
+      if (was || !this.weak) { this.gap = 0; this.P = [RTK_FIXED.h ** 2, RTK_FIXED.v ** 2, RTK_FIXED.h ** 2]; this.weak = sd.map(q => r.normal() * q); this.walk = [r.normal() * 0.7, r.normal() * 0.5, r.normal() * 0.7, r.normal()]; } // drift direction for this gap
+      const ds = this.cfg.speed * dt, rate = this.canSee ? FUSION.slamDrift : FUSION.wheelDrift, w = this.walk, e = this.err;
+      this.gap += ds; this.maxGap = Math.max(this.maxGap, this.gap);
+      const a = Math.exp(-dt / 20), b = Math.sqrt(1 - a * a);
+      ['x', 'y', 'z'].forEach((q, i) => { // drift, then a Kalman-style correction towards unfixed RTK
+        const s = rate * (i === 1 ? 0.5 : 0.7); this.weak[i] = a * this.weak[i] + b * sd[i] * r.normal();
+        e[q] += w[i] * rate * ds; this.P[i] += 2 * s * s * this.gap * ds;
+        const K = this.P[i] / (this.P[i] + sd[i] * sd[i]) * dt / 20; e[q] += K * (this.weak[i] - e[q]); this.P[i] *= 1 - K;
+      });
+      e.yaw += w[3] * FUSION.yawPerM * DEG * ds;
+    }
     stepPose(dt) {
-      const ds = this.cfg.speed * dt, p = this.scene.gnss, r = this.rng, e = this.err;
+      const ds = this.cfg.speed * dt, p = this.gnss, r = this.rng, e = this.err;
       this.s += ds; this.time += dt;
       this.pose = this.scene.pathAt(this.s);
+      if (this.cfg.positioning === 'vslam' && !p.drift) { this.updateFix(dt); if (!this.fixed) return; }
       if (p.drift) { // no satellites: position error grows as a random walk
         const q = p.drift * Math.sqrt(ds);
         e.x += r.normal() * q; e.z += r.normal() * q; e.y += r.normal() * q * 0.3;
         e.yaw += r.normal() * p.yaw * DEG * Math.sqrt(ds) * 0.1;
       } else {       // satellites: error wanders with a 20 s correlation time
-        const a = Math.exp(-dt / 20), b = Math.sqrt(1 - a * a);
+        const a = Math.exp(-dt / (Math.abs(e.x) + Math.abs(e.z) > 0.1 && this.cfg.positioning === 'vslam' ? 0.5 : 20)), b = Math.sqrt(1 - a * a);
         e.x = a * e.x + b * p.h * r.normal(); e.z = a * e.z + b * p.h * r.normal();
         e.y = a * e.y + b * p.v * r.normal(); e.yaw = a * e.yaw + b * p.yaw * DEG * r.normal();
       }
@@ -311,6 +355,15 @@
       if (sig < 0.1 / 1e4) return; // sized for 100 m on a 10% target in clear air
       this.record('lidar', h, o, d, h.t + r.normal() * 0.02, az + r.normal() * 0.05 * DEG, el + r.normal() * 0.05 * DEG, 10 * log10(sig / 1e-5), 0, null, out);
     }
+    /* Camera depth error (1 sigma, m). One stereo pair has a 12 cm baseline. Combining views adds the
+     * sideways baseline from 2 m of travel, limited by how well the relative camera pose is known. */
+    cameraSigma(R, d, moving) {
+      const px = 0.25 / 1060, stereo = R * R * px / 0.12;
+      if (!this.cfg.multiview || moving) return stereo;
+      const along = d[0] * Math.cos(this.pose.yaw) + d[2] * Math.sin(this.pose.yaw), B = 2 * Math.sqrt(Math.max(0, 1 - along * along));
+      const multi = Math.hypot(R * R * px, R * R * 0.02 * DEG, R * 0.003) / Math.max(B, 1e-3); // 0.02 degree and 3 mm relative pose error
+      return 1 / Math.sqrt(1 / (stereo * stereo) + 1 / (multi * multi));
+    }
     camera(o, az, el, out) {
       const st = this.stats.camera, r = this.rng, d = this.dir(az, el), T = this.world.trace(o, d, SENSORS.camera.maxR);
       st.shots++;
@@ -318,7 +371,7 @@
       if (!h || h.t < 0.4) return;
       const contrast = MATERIALS[h.mat].tex * this.env.light * Math.exp(-opticalExtinction(this.env.rain, this.env.visM) * h.t);
       if (contrast < 0.08) return;
-      const sig = h.t * h.t * 0.25 / (1060 * 0.12); // 0.25 px disparity error, 12 cm baseline
+      const sig = this.cameraSigma(h.t, d, !!(h.obj && h.obj.mover));
       this.record('camera', h, o, d, Math.max(0.2, h.t + r.normal() * sig), az, el, 20 * log10(contrast / 0.08), 0, null, out);
     }
     radarSnr(h, d, leaves) {
@@ -390,6 +443,6 @@
     }
   }
 
-  const api = { makeRng, MATERIALS, SENSORS, speedOfSound, isoAbsorption, radarAirLoss, opticalExtinction, radarFoliageLoss, World, Simulator, LAMBDA, hitShape };
+  const api = { RTK_FIXED, FUSION, makeRng, MATERIALS, SENSORS, speedOfSound, isoAbsorption, radarAirLoss, opticalExtinction, radarFoliageLoss, World, Simulator, LAMBDA, hitShape };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SimPhysics = api;
 })(typeof window !== 'undefined' ? window : globalThis);

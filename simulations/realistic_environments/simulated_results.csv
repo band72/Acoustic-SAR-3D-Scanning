@@ -1,33 +1,53 @@
-scene,condition,sensor,points,detected_pct,range_rmse_cm,position_rmse_cm,position_p95_cm,moving_removed,ghost_points
-forest,clear,lidar,457296,90.7,2.0,57.5,96,0,383
-forest,clear,radar,37183,28.2,1.1,56.0,94,83,35
-forest,clear,acoustic,5979,73.6,0.9,76.3,128,18,0
-forest,clear,camera,142051,78.9,45.0,72.7,128,0,91
-forest,dark + fog,lidar,286340,56.8,2.0,60.2,96,0,347
-forest,dark + fog,radar,37053,28.1,1.1,62.0,100,87,38
-forest,dark + fog,acoustic,5971,73.5,0.9,79.6,134,20,0
-forest,dark + fog,camera,0,0.0,0.0,0.0,0,0,0
-park,clear,lidar,334972,66.5,2.0,5.5,11,0,2898
-park,clear,radar,29435,22.7,1.2,15.0,31,511,44
-park,clear,acoustic,3671,45.1,0.9,45.4,80,53,36
-park,clear,camera,111610,62.0,39.4,39.6,89,0,986
-park,dark + fog,lidar,224999,44.6,2.0,4.0,7,0,2519
-park,dark + fog,radar,29395,22.7,1.2,14.8,30,518,44
-park,dark + fog,acoustic,3616,44.4,0.9,45.0,80,52,37
-park,dark + fog,camera,0,0.0,0.0,0.0,0,0,0
-city,clear,lidar,453560,90.0,2.0,16.9,29,0,13666
-city,clear,radar,44235,35.4,1.1,21.8,35,2459,1412
-city,clear,acoustic,5863,73.4,0.7,38.8,63,161,56
-city,clear,camera,146388,81.3,26.1,30.1,58,0,1623
-city,dark + fog,lidar,348559,69.2,2.0,13.9,23,0,13052
-city,dark + fog,radar,44269,35.4,1.1,21.6,35,2458,1407
-city,dark + fog,acoustic,5853,73.3,0.7,38.6,63,163,54
-city,dark + fog,camera,0,0.0,0.0,0.0,0,0,0
-office,clear,lidar,478251,94.9,2.0,11.6,20,0,2755
-office,clear,radar,72959,55.6,1.1,17.5,30,439,92
-office,clear,acoustic,7557,92.7,0.8,40.6,72,87,18
-office,clear,camera,168414,93.6,23.3,26.0,48,0,851
-office,dark + fog,lidar,434194,86.1,2.0,12.5,20,0,2631
-office,dark + fog,radar,72788,55.5,1.1,18.0,29,439,99
-office,dark + fog,acoustic,7563,92.8,0.8,40.5,72,85,18
-office,dark + fog,camera,0,0.0,0.0,0.0,0,0,0
+scene,condition,sensor,points,detected_pct,range_rmse_cm,position_rmse_cm,position_p95_cm,moving_removed,ghost_points,rtk_fixed_pct,longest_gap_m
+forest,clear,lidar,457297,90.7,2.0,37.5,57,0,384,8,132
+forest,clear,radar,37165,28.2,1.1,41.2,62,88,34,8,132
+forest,clear,acoustic,5962,73.4,0.9,59.5,101,19,0,8,132
+forest,clear,camera,141947,78.9,15.0,39.5,60,0,98,8,132
+forest,dark + fog,lidar,286317,56.8,2.0,85.3,110,0,343,8,132
+forest,dark + fog,radar,37055,28.1,1.1,88.5,114,85,35,8,132
+forest,dark + fog,acoustic,5977,73.6,0.9,102.5,152,21,0,8,132
+forest,dark + fog,camera,0,0.0,0.0,0.0,0,0,0,8,132
+forest,ideal RTK,lidar,457296,90.7,2.0,5.8,11,0,383,,
+forest,ideal RTK,radar,37183,28.2,1.1,17.4,36,83,35,,
+forest,ideal RTK,acoustic,5979,73.6,0.9,51.5,91,18,0,,
+forest,ideal RTK,camera,142051,78.9,14.8,15.4,32,0,91,,
+forest,weak RTK,lidar,457296,90.7,2.0,57.5,96,0,383,,
+forest,weak RTK,radar,37183,28.2,1.1,56.0,94,83,35,,
+forest,weak RTK,acoustic,5979,73.6,0.9,76.3,128,18,0,,
+forest,weak RTK,camera,142051,78.9,14.8,58.7,97,0,91,,
+park,clear,lidar,334972,66.5,2.0,5.5,11,0,2898,100,0
+park,clear,radar,29435,22.7,1.2,15.0,31,511,44,100,0
+park,clear,acoustic,3671,45.1,0.9,45.4,80,53,36,100,0
+park,clear,camera,111610,62.0,13.6,14.2,28,0,986,100,0
+park,dark + fog,lidar,224999,44.6,2.0,4.0,7,0,2519,100,0
+park,dark + fog,radar,29395,22.7,1.2,14.8,30,518,44,100,0
+park,dark + fog,acoustic,3616,44.4,0.9,45.0,80,52,37,100,0
+park,dark + fog,camera,0,0.0,0.0,0.0,0,0,0,100,0
+park,ideal RTK,lidar,334972,66.5,2.0,5.5,11,0,2898,,
+park,ideal RTK,radar,29435,22.7,1.2,15.0,31,511,44,,
+park,ideal RTK,acoustic,3671,45.1,0.9,45.4,80,53,36,,
+park,ideal RTK,camera,111610,62.0,13.6,14.2,28,0,986,,
+city,clear,lidar,453499,90.0,2.0,8.7,18,0,13668,59,18
+city,clear,radar,44260,35.4,1.1,18.3,30,2442,1402,59,18
+city,clear,acoustic,5874,73.6,0.7,37.1,61,165,56,59,18
+city,clear,camera,146375,81.3,10.9,13.3,23,0,1628,59,18
+city,dark + fog,lidar,348558,69.2,2.0,17.1,41,0,13006,59,18
+city,dark + fog,radar,44159,35.3,1.1,25.1,47,2430,1395,59,18
+city,dark + fog,acoustic,5854,73.3,0.7,39.7,65,164,56,59,18
+city,dark + fog,camera,0,0.0,0.0,0.0,0,0,0,59,18
+city,ideal RTK,lidar,453560,90.0,2.0,5.4,10,0,13666,,
+city,ideal RTK,radar,44235,35.4,1.1,16.8,28,2459,1412,,
+city,ideal RTK,acoustic,5863,73.4,0.7,36.3,60,161,56,,
+city,ideal RTK,camera,146388,81.3,11.0,11.6,20,0,1623,,
+city,weak RTK,lidar,453560,90.0,2.0,16.9,29,0,13666,,
+city,weak RTK,radar,44235,35.4,1.1,21.8,35,2459,1412,,
+city,weak RTK,acoustic,5863,73.4,0.7,38.8,63,161,56,,
+city,weak RTK,camera,146388,81.3,11.0,18.5,30,0,1623,,
+office,clear,lidar,478251,94.9,2.0,11.6,20,0,2755,,
+office,clear,radar,72959,55.6,1.1,17.5,30,439,92,,
+office,clear,acoustic,7557,92.7,0.8,40.6,72,87,18,,
+office,clear,camera,168414,93.6,10.4,15.4,24,0,851,,
+office,dark + fog,lidar,434194,86.1,2.0,12.5,20,0,2631,,
+office,dark + fog,radar,72788,55.5,1.1,18.0,29,439,99,,
+office,dark + fog,acoustic,7563,92.8,0.8,40.5,72,85,18,,
+office,dark + fog,camera,0,0.0,0.0,0.0,0,0,0,,

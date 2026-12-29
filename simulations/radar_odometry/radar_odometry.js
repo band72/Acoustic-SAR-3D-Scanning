@@ -27,7 +27,29 @@
     keyEvery: 4,        // m between key poses in the loop-closure graph
     loopGap: 60, loopNear: 10,                   // m driven before a place counts as old; m search radius
     loopShare: 0.6,     // share of points that must land within 0.5 m of the old map
+    view: 'clear',      // clear, fog or dark: affects the camera only
+    camLever: 1.5, camFov: 45 * Math.PI / 180,   // m ahead of the vehicle origin; half-angle
+    camDelay: 0,        // s, clock error: the picture was really taken this much later than its time stamp
+    camMin: 8,          // fewest usable features; below this the camera is ignored
+    camSeen: 8, camKeep: 60, poseJitter: 0.15, errFar: 0.4,   // pictures needed to place a feature; deg, allowance for our own heading error; m, radar distance to a feature
+    // Balanced fusion weighs each reading by 1 / (typical error squared)
+    errShape: 0.3, errDop: 0.08, errGyro: 1, errSlip: 0.05,   // m, m/s, deg/s, m/s
+    biasGain: 0.02,     // share of each turn-rate disagreement blamed on gyro bias
+    sky: 'gaps',        // open, gaps or none: when RTK positions are available
+    rtkPos: 0.014, rtkDeg: 0.15,                 // m and deg, 1-sigma for a good RTK fix with two antennas
+    rtkInsist: 2,       // s of steady disagreement after which RTK is believed again
+    rtkBad: 1.5,        // m, error during the short spell of false fixes
     seed: 1
+  };
+  const SKIES = { open: 'Clear sky', gaps: 'Blocked at times', none: 'No RTK' };
+  // Seconds with no RTK, and seconds when it reports a wrong position without warning
+  const RTK_PLAN = { loop: { gaps: [[10, 24], [30, 42]], bad: [27, 28.5] }, truck: { gaps: [[2, 10]], bad: [11, 11.5] } };
+  // What each condition does to the simulated camera: reach (m), chance of finding a feature,
+  // direction noise (deg), chance of losing a track and chance of a wrong match, per picture
+  const VIEWS = {
+    clear: { name: 'Clear day', reach: 45, find: 0.85, sig: 0.1, lose: 0.02, wrong: 0.02 },
+    fog: { name: 'Fog', reach: 14, find: 0.5, sig: 0.25, lose: 0.15, wrong: 0.05 },
+    dark: { name: 'Dark', reach: 25, find: 0.08, sig: 0.3, lose: 0.3, wrong: 0.15 }
   };
 
   // ---------- small maths ----------
@@ -93,18 +115,19 @@
 
   // ---------- ICP with Doppler: Eq. 1-7 in the plane ----------
   // Finds T, the motion since the previous scan. `grid` holds the submap in the previous vehicle frame.
-  function icp(pts, grid, T0, cfg, gamma) {
+  function icp(pts, grid, T0, cfg, gamma, extra) {
     let T = T0.slice(), it = 0;
-    const L = cfg.lever, dt = cfg.dt;
+    const L = cfg.lever, dt = cfg.dt, wShape = cfg.wShape || 1 - gamma, wDop = cfg.wDop || gamma;
     for (; it < 30; it++) {
       const H = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], g = [0, 0, 0]; let used = 0;
       const add = (J, r, w) => { for (let a = 0; a < 3; a++) { g[a] += w * J[a] * r; for (let b = 0; b < 3; b++) H[a][b] += w * J[a] * J[b]; } };
       const vS = sensorVelocity(log(T).map(u => u / dt), L);
       for (const p of pts) {
         const [x, y] = apply(T, p.x, p.y), m = grid.nearest(x, y);
-        if (m) { used++; const w = (1 - gamma) * gmWeight(m.d, cfg.kt); add([1, 0, -y], m.p[0] - x, w); add([0, 1, x], m.p[1] - y, w); }   // Eq. 1, 2
-        if (gamma > 0) { const r = p.vd - predictDoppler(p.az, vS), c = Math.cos(p.az), s = Math.sin(p.az); add([-c / dt, -s / dt, -s * L / dt], r, gamma * gmWeight(r, cfg.kv)); }   // Eq. 4, 5
+        if (m) { used++; const w = wShape * gmWeight(m.d, cfg.kt); add([1, 0, -y], m.p[0] - x, w); add([0, 1, x], m.p[1] - y, w); }   // Eq. 1, 2
+        if (wDop > 0) { const r = p.vd - predictDoppler(p.az, vS), c = Math.cos(p.az), s = Math.sin(p.az); add([-c / dt, -s / dt, -s * L / dt], r, wDop * gmWeight(r, cfg.kv)); }   // Eq. 4, 5
       }
+      if (extra) extra(T, add);   // camera rows, when there are any
       if (used < 5) return null;
       const step = solve3(H, g); if (!step) return null;
       T = mul(exp(step), T);
@@ -125,6 +148,74 @@
     if (best.length < 3) return null;
     let a = 0, b = 0; for (const p of best) { const c = Math.cos(p.az); a += c * c; b -= c * (p.vd + Math.sin(p.az) * vy); }
     return { v: b / a, inliers: best };
+  }
+
+  // ---------- camera: not in the ICRA 2024 paper ----------
+  // Where do the lines of sight to one feature cross? rays: [x, y, direction, weight, distance, its weight]. Least squares on
+  // the sideways miss distance, plus any radar distances (last two entries). Returns the point, and the inverse matrix that gives its uncertainty.
+  function crossRays(rays) {
+    let a = 0, b = 0, d = 0, e = 0, f = 0;
+    const row = (nx, ny, m, w) => { a += w * nx * nx; b += w * nx * ny; d += w * ny * ny; e += w * nx * m; f += w * ny * m; };
+    for (const [x, y, h, w, far, wf] of rays) { const c = Math.cos(h), s = Math.sin(h); row(-s, c, -s * x + c * y, w); if (far && w) row(c, s, c * x + s * y + far, wf); }   // sideways miss, then distance
+    const det = a * d - b * b; if (det < 1e-9 * (a + d) * (a + d)) return null;
+    return { x: (d * e - b * f) / det, y: (a * f - b * e) / det, C: [d / det, -b / det, a / det] };
+  }
+  // Direction of a point (given in the previous vehicle frame) as the camera sees it after move T, with slopes
+  function bearing(T, q, lever) {
+    const c = Math.cos(T[2]), s = Math.sin(T[2]), dx = q[0] - T[0], dy = q[1] - T[1], x = c * dx + s * dy - lever, y = -s * dx + c * dy, r2 = x * x + y * y, gx = -y / r2, gy = x / r2;
+    const px = gx * c - gy * s, py = gx * s + gy * c;   // slope with respect to the point
+    return { az: Math.atan2(y, x), r: Math.sqrt(r2), J: [-px, -py, px * q[1] - py * q[0]] };
+  }
+  class CameraTracker {
+    constructor(cfg) { this.cfg = cfg; this.tracks = new Map(); this.sig = Math.hypot(VIEWS[cfg.view].sig, cfg.poseJitter) * Math.PI / 180; }
+    // Features seen often enough, from far enough apart, to be placed. Positions are in the previous vehicle frame.
+    ready(camera, path) {
+      const out = [], back = inv(path[path.length - 1]);
+      for (const m of camera) {
+        const t = this.tracks.get(m.id); if (!t || t.length < this.cfg.camSeen) continue;
+        const line = t.map(([f, az, far]) => { const P = path[f], S = apply(P, this.cfg.camLever, 0); return [S[0], S[1], P[2] + az, 1, far, 1 / this.cfg.errFar ** 2]; });
+        if (line.filter(l => l[4]).length < 3) continue;   // no trustworthy distance from radar yet
+        let p = crossRays(line); if (!p) continue;
+        for (const l of line) l[3] = 1 / (this.sig * Math.max(2, Math.hypot(p.x - l[0], p.y - l[1]))) ** 2;
+        for (let again = 0; again < 2 && p; again++) { p = crossRays(line); if (p) for (const l of line) if (l[3] * (-Math.sin(l[2]) * (p.x - l[0]) + Math.cos(l[2]) * (p.y - l[1])) ** 2 > 16) l[3] = 0; }   // drop single bad sightings
+        const good = line.filter(l => l[3] > 0).length; if (!p || good < this.cfg.camSeen || good < 0.7 * line.length) continue;
+        const L = line[line.length - 1], ux = Math.cos(L[2]), uy = Math.sin(L[2]), far = (p.x - L[0]) * ux + (p.y - L[1]) * uy, [a, b, d] = p.C;
+        const depth = Math.sqrt(a * ux * ux + 2 * b * ux * uy + d * uy * uy); if (far < 2 || far > 80 || depth > 0.25 * far) continue;
+        // a feature on something moving does not fit a single crossing point
+        const miss = Math.sqrt(line.reduce((q, l) => q + l[3] * (-Math.sin(l[2]) * (p.x - l[0]) + Math.cos(l[2]) * (p.y - l[1])) ** 2, 0) / (good - 2)); if (miss > 2) continue;
+        const side = Math.sqrt(a * uy * uy - 2 * b * ux * uy + d * ux * ux) / far;
+        out.push({ m, q: apply(back, p.x, p.y), sig: Math.hypot(this.sig, side), world: [p.x, p.y] });
+      }
+      return out;
+    }
+    remember(camera, frame, radar) {
+      // Radar points in the same direction give the distance the camera cannot measure
+      const dirs = radar.map(p => [Math.atan2(p.y, p.x - this.cfg.camLever), Math.hypot(p.x - this.cfg.camLever, p.y)]);
+      const distance = az => { const n = dirs.filter(q => Math.abs(q[0] - az) < 0.02).map(q => q[1]); if (!n.length || Math.max(...n) - Math.min(...n) > 1.5) return 0; return n.reduce((a, b) => a + b, 0) / n.length; };
+      for (const m of camera) { let t = this.tracks.get(m.id); if (!t) this.tracks.set(m.id, t = []); t.push([frame, m.az, distance(m.az)]); if (t.length > this.cfg.camKeep) t.shift(); }
+      for (const [id, t] of this.tracks) if (frame - t[t.length - 1][0] > 3) this.tracks.delete(id);
+    }
+  }
+  const cameraRows = (use, cfg) => (T, add) => { for (const u of use) { const b = bearing(T, u.q, cfg.camLever), e = wrap(u.m.az - b.az); add(b.J, e, 1 / (u.sig * u.sig) * gmWeight(e, 3 * u.sig)); } };
+
+  // ---------- RTK: a separate sensor that ties the path to the map ----------
+  // Camera, radar and IMU keep their own smooth path. RTK only moves that whole path to fit the map.
+  // sp and st are how unsure we are of position (m) and heading (rad); gain = ours^2 / (ours^2 + RTK's^2).
+  class MapAnchor {
+    constructor(cfg) { this.cfg = cfg; this.G = [0, 0, 0]; this.sp = 0.01; this.st = 0.001; this.used = false; this.refused = false; this.no = 0; }
+    step(odo, moved, rtk) {
+      const c = this.cfg; this.sp = Math.hypot(this.sp + moved * this.st, 0.01); this.st = Math.hypot(this.st, 0.05 * Math.PI / 180); this.used = this.refused = false;
+      let p = mul(this.G, odo); if (!rtk) return p;
+      const rt = c.rtkDeg * Math.PI / 180, ex = rtk[0] - p[0], ey = rtk[1] - p[1], et = wrap(rtk[2] - p[2]);
+      if (Math.hypot(ex, ey) > 4 * Math.hypot(this.sp, c.rtkPos) + 0.05 || Math.abs(et) > 4 * Math.hypot(this.st, rt)) {
+        this.refused = true; if (++this.no < c.rtkInsist / c.dt) return p;   // too far from what we expect: do not believe it yet
+        this.sp = Math.max(this.sp, Math.hypot(ex, ey)); this.st = Math.max(this.st, Math.abs(et)); this.refused = false;   // it has insisted for long enough: we must be the one who is wrong
+      }
+      this.no = 0;
+      const kp = this.sp ** 2 / (this.sp ** 2 + c.rtkPos ** 2), kt = this.st ** 2 / (this.st ** 2 + rt ** 2);
+      p = [p[0] + kp * ex, p[1] + kp * ey, wrap(p[2] + kt * et)]; this.sp *= Math.sqrt(1 - kp); this.st *= Math.sqrt(1 - kt);
+      this.G = mul(p, inv(odo)); this.used = true; return p;
+    }
   }
 
   // ---------- loop closure: not in the ICRA 2024 paper ----------
@@ -154,23 +245,28 @@
   }
   const weights = (m, deg) => [1 / (m * m), 1 / (m * m), 1 / (deg * Math.PI / 180) ** 2];
   class LoopCloser {
-    constructor(cfg) { this.cfg = cfg; this.keys = []; this.links = []; this.scans = []; this.dist = []; this.closed = []; this.path = null; }
+    constructor(cfg) { this.cfg = cfg; this.keys = []; this.links = []; this.scans = []; this.dist = []; this.closed = []; this.path = null; this.looks = []; }
     patch(from, to, base) { const b = inv(this.path[base]), o = []; for (let f = Math.max(0, from); f <= Math.min(to, this.scans.length - 1); f++) { const T = mul(b, this.path[f]); for (const p of this.scans[f]) o.push(apply(T, p[0], p[1])); } return o; }
     // `path` is the odometry path so far. Returns a corrected path when a loop is closed, else null.
-    step(path, inliers) {
+    // `looks` (camera methods only) lists the features recognised by appearance in this picture.
+    step(path, inliers, looks) {
       const c = this.cfg, f = path.length - 1, D = this.dist; this.path = path; this.scans.push(inliers.map(p => [p.x, p.y]));
       D.push(f ? D[f - 1] + Math.hypot(path[f][0] - path[f - 1][0], path[f][1] - path[f - 1][1]) : 0);
       const K = this.keys; if (f && D[f] - D[K[K.length - 1]] < c.keyEvery) return null;
-      K.push(f); const k = K.length - 1; if (!k) return null;
+      K.push(f); this.looks.push(new Set(looks || [])); const k = K.length - 1; if (!k) return null;
       this.links.push({ i: k - 1, j: k, Z: mul(inv(path[K[k - 1]]), path[f]), w: weights(0.05, 0.3) });
       let near = -1, d = c.loopNear; for (let i = 0; i < k; i++) { if (D[f] - D[K[i]] < c.loopGap) break; const q = path[K[i]], e = Math.hypot(q[0] - path[f][0], q[1] - path[f][1]); if (e < d && Math.abs(wrap(q[2] - path[f][2])) < 0.5) { d = e; near = i; } }
+      let sight = false;
+      if (looks && looks.length >= 20) { // the camera can recognise a place however far the path has drifted
+        let most = 0.3; for (let i = 0; i < k; i++) { if (D[f] - D[K[i]] < c.loopGap) break; const S = this.looks[i], n = looks.filter(q => S.has(q)).length / Math.min(looks.length, S.size || 1e9); if (S.size >= 20 && n > most) { most = n; near = i; sight = true; } }
+      }
       if (near < 0) return null;
       const old = this.patch(K[near] - 10, K[near] + 15, K[near]), now = this.patch(f - 9, f, f).map(p => ({ x: p[0], y: p[1] })); if (now.length < 100) return null;
-      let T = mul(inv(path[K[near]]), path[f]);
+      let T = sight ? [0, 0, 0] : mul(inv(path[K[near]]), path[f]);   // recognised by sight: start from the same spot
       for (const [cell, kt] of [[5, 2], [2, 0.5]]) { const m = icp(now, new Grid(old, cell), T, { ...c, kt }, 0); if (!m) return null; T = m.T; }
       const g = new Grid(old, 0.5), share = now.filter(p => g.nearest(...apply(T, p.x, p.y))).length / now.length;
       if (share < c.loopShare) return null;
-      this.links.push({ i: near, j: k, Z: T, w: weights(0.1, 0.3) }); this.closed.push({ from: K[near], to: f, share });
+      this.links.push({ i: near, j: k, Z: T, w: weights(0.1, 0.3) }); this.closed.push({ from: K[near], to: f, share, sight });
       const X = optimiseGraph(K.map(q => path[q]), this.links); if (!X) return null;
       const out = []; for (let q = 0, a = 0; q < path.length; q++) { while (a + 1 < K.length && K[a + 1] <= q) a++; out.push(mul(X[a], mul(inv(path[K[a]]), path[q]))); }
       return this.path = out;
@@ -185,18 +281,34 @@
     { id: 'radar', name: 'Radar ICP', note: 'Shapes and Doppler together' },
     { id: 'both', name: 'Radar ICP + filter', note: 'Our combination of the paper’s two ideas' },
     { id: 'gyro', name: 'Gyro + radar ICP', note: 'A gyroscope gives the turn rate; Doppler finds only the forward speed' },
-    { id: 'loop', name: 'Gyro + radar ICP + loop', note: 'Also corrects the whole path on returning to a known place' }
+    { id: 'loop', name: 'Gyro + radar ICP + loop', note: 'Also corrects the whole path on returning to a known place' },
+    { id: 'bal', name: 'Radar + IMU, balanced', note: 'Weighs each sensor by its accuracy and learns the gyro’s steady error' },
+    { id: 'cam', name: 'Camera + radar + IMU', note: 'Adds the directions of tracked image features; ignored when too few are usable' },
+    { id: 'camloop', name: 'Camera + radar + IMU + loop', note: 'Also recognizes a known place by sight, then checks it with radar' },
+    { id: 'rtk', name: 'RTK alone', note: 'Follows RTK positions; keeps going straight on when the signal is lost' },
+    { id: 'all', name: 'Camera + radar + IMU + RTK', note: 'RTK ties the path to the map; the other three carry it through the gaps' }
   ];
   class Odometry {
-    constructor(id, cfg, start) { this.id = id; this.cfg = cfg; this.pose = start.slice(); this.v = null; this.n = 0; this.scans = []; this.path = [start.slice()]; this.rand = rng(cfg.seed * 7919 + 17); this.closer = id === 'loop' ? new LoopCloser(cfg) : null; }
+    constructor(id, cfg, start) { this.id = id; this.cfg = cfg; this.pose = start.slice(); this.v = null; this.n = 0; this.scans = []; this.path = [start.slice()]; this.rand = rng(cfg.seed * 7919 + 17); this.closer = id === 'loop' || id === 'camloop' ? new LoopCloser(cfg) : null; this.bal = ['bal', 'cam', 'camloop', 'all'].includes(id); this.bias = 0; this.cam = id === 'cam' || id === 'camloop' || id === 'all' ? new CameraTracker(cfg) : null;
+      if (id === 'all') { this.inner = new Odometry('cam', cfg, start); this.anchor = new MapAnchor(cfg); } }
     step(scan) {
+      if (this.id === 'all') { // the three-sensor path runs untouched inside; RTK places it on the map
+        const o = this.inner, last = o.step(scan); if (this.n++) { const T = mul(inv(o.path[o.path.length - 2]), o.pose); this.pose = this.anchor.step(o.pose, Math.hypot(T[0], T[1]), scan.rtk); this.path.push(this.pose.slice()); }
+        this.v = o.v; return this.last = { ...last, rtk: this.anchor.used, refused: this.anchor.refused };
+      }
+      if (this.id === 'rtk') {
+        if (this.n++) { const old = this.path; this.pose = scan.rtk ? scan.rtk.slice() : mul(this.pose, exp((this.v || [0, 0, 0]).map(u => u * this.cfg.dt))); old.push(this.pose.slice());
+          if (scan.rtk && old.length > 5) { const m = log(mul(inv(old[old.length - 6]), this.pose)).map(u => u / (5 * this.cfg.dt)); this.v = [m[0], 0, m[2]]; } else if (scan.rtk) this.v = log(mul(inv(old[old.length - 2]), this.pose)).map(u => u / this.cfg.dt); }
+        return this.last = { kept: [], inliers: [], status: scan.rtk ? 'ok' : 'coasting', vS: null, iterations: 0, corrected: false, camera: [], rtk: !!scan.rtk };
+      }
       const c = this.cfg, id = this.id, pts = scan.points; let T, kept = pts, inliers = pts, status = 'ok', vS = null, iterations = 0;
       const guess = exp((this.v || [0, 0, 0]).map(u => u * c.dt));          // Eq. 8: carry on as before
       if ((id === 'filter' || id === 'both') && this.v && this.n > 1) kept = velocityFilter(pts, this.v, c);
-      let fit = null; const gyro = id === 'gyro' || id === 'loop';
+      let fit = null; const gyro = id === 'gyro' || id === 'loop' || this.bal;
+      const seen = this.cam && this.n ? this.cam.ready(scan.camera, this.path) : [], camera = seen.length >= c.camMin ? seen : [];
       if (gyro) {
-        fit = forwardVote(pts, scan.gyro, c); const v = fit ? fit.v : this.v ? this.v[0] : 0;
-        inliers = fit ? fit.inliers : []; vS = [v, scan.gyro * c.lever]; T = exp([v * c.dt, 0, scan.gyro * c.dt]); if (!fit) status = 'coasting';
+        const w = scan.gyro - this.bias; fit = forwardVote(pts, w, c); const v = fit ? fit.v : this.v ? this.v[0] : 0;
+        inliers = fit ? fit.inliers : []; vS = [v, w * c.lever]; T = exp([v * c.dt, 0, w * c.dt]); if (!fit) status = 'coasting';
       } else if (id !== 'icp') {
         fit = ransac(kept, c, this.rand);
         if (fit) { vS = fit.vS; inliers = fit.inliers; T = exp(toVehicle(vS, c.lever).map(u => u * c.dt)); }
@@ -206,19 +318,26 @@
         const use = id === 'icp' ? pts : inliers, start = T || guess;
         if (this.scans.length) {
           const back = inv(this.pose), sub = []; for (const s of this.scans) for (const p of s) sub.push(apply(back, p[0], p[1]));
-          const r = icp(use, new Grid(sub, c.match), start, c, id === 'icp' ? 0 : c.gamma);
+          let r;
+          if (this.bal) {
+            const w = scan.gyro - this.bias, sg = c.errGyro * Math.PI / 180 * c.dt, eye = camera.length ? cameraRows(camera, c) : null;
+            r = icp(use, new Grid(sub, c.match), start, { ...c, wShape: 1 / c.errShape ** 2, wDop: 1 / c.errDop ** 2 }, c.gamma, (T, add) => { add([0, 0, 1], w * c.dt - T[2], 1 / (sg * sg)); add([0, 1, T[0] / 2], T[2] * T[0] / 2 - T[1], 1 / (c.errSlip * c.dt) ** 2);   // gyro row, and wheels do not slide sideways
+              if (eye) eye(T, add); });
+            if (r) this.bias += c.biasGain * (w - r.T[2] / c.dt);
+          } else r = icp(use, new Grid(sub, c.match), start, c, id === 'icp' ? 0 : c.gamma);
           if (r) { T = r.T; iterations = r.iterations; } else { T = start; status = 'coasting'; }
         } else T = start;
         const pose = this.n ? mul(this.pose, T) : this.pose; this.scans.push(use.map(p => apply(pose, p.x, p.y))); if (this.scans.length > c.submap) this.scans.shift();
       }
       // The first scan fixes the starting pose; it has no earlier scan to move from.
       if (this.n) { this.pose = mul(this.pose, T); this.v = log(T).map(u => u / c.dt); this.path.push(this.pose.slice()); }
+      if (this.cam) this.cam.remember(scan.camera, this.n, inliers);
       this.n++; let corrected = false;
       if (this.closer) {
-        const p = this.closer.step(this.path, inliers);
+        const p = this.closer.step(this.path, inliers, this.cam && scan.camera.map(m => m.look));
         if (p) { const now = p[p.length - 1], move = mul(now, inv(this.pose)); this.scans = this.scans.map(s => s.map(q => apply(move, q[0], q[1]))); this.path = p; this.pose = now.slice(); corrected = true; }
       }
-      this.last = { kept, inliers, status, vS, iterations, corrected };
+      this.last = { kept, inliers, status, vS, iterations, corrected, camera };
       return this.last;
     }
   }
@@ -305,6 +424,31 @@
       });
     }
     const noise = rng(cfg.seed * 15485863 + 3), gr = rng(cfg.seed * 32452843 + 11), bias = cfg.gyroBias * gauss(gr);   // the gyro has its own random numbers
+    // Camera: corners and marks on walls, posts and vehicles. It reports directions only, never distance.
+    const cr = rng(cfg.seed * 49979687 + 7), V = VIEWS[cfg.view], marks = [], track = new Map(); let nextId = 1;
+    for (const b of boxes) for (const o of outline(b, 1.0, cr, 0.05)) marks.push([b.x + o[0], b.y + o[1]]);
+    for (const q of posts) marks.push(q);
+    const carMarks = cars.map(c => outline(c, 0.6, cr, 0.05));
+    function picture(i, movers, blocks) {
+      const P = mul(truth[i], exp(vel[i].map(u => u * cfg.camDelay))), S = apply(P, cfg.camLever, 0), out = [];
+      const look = (x, y, k) => {
+        const dx = x - S[0], dy = y - S[1], r = Math.hypot(dx, dy); if (r < 1.5 || r > V.reach) return; const az = wrap(Math.atan2(dy, dx) - P[2]); if (Math.abs(az) > cfg.camFov) return;
+        if (cr() > (track.has(k) ? Math.sqrt(V.find) : V.find * 0.5)) return; for (const [b, m] of blocks) if (hits(S[0], S[1], x, y, b, m)) return;
+        let t = track.get(k); if (!t || cr() < V.lose) track.set(k, t = { id: nextId++ }); t.last = i; const id = t.id;
+        const wrong = cr() < V.wrong;   // the tracker jumped to a different mark nearby
+        out.push({ id, az: az + V.sig * Math.PI / 180 * gauss(cr) + (wrong ? (cr() - 0.5) * 0.1 : 0), look: cr() < 0.5 ? k : -1 - Math.floor(cr() * 1e6), x, y });   // a mark looks the same on a later visit half the time
+      };
+      marks.forEach((q, k) => look(q[0], q[1], k));
+      movers.forEach((m, j) => { const c = Math.cos(m.h), s = Math.sin(m.h); carMarks[j].forEach((o, n) => look(m.x + c * o[0] - s * o[1], m.y + s * o[0] + c * o[1], 100000 + j * 1000 + n)); });
+      for (const [k, t] of track) if (i - t.last > 3) track.delete(k);   // a mark missed for a few pictures can still be picked up again
+      return out;
+    }
+    const kr = rng(cfg.seed * 67867967 + 13), plan = RTK_PLAN[scenario], away = 2 * Math.PI * kr();
+    function rtkFix(i) {
+      const t = i * cfg.dt, P = truth[i], e = [gauss(kr) * cfg.rtkPos, gauss(kr) * cfg.rtkPos, gauss(kr) * cfg.rtkDeg * Math.PI / 180]; if (cfg.sky === 'none') return null;
+      let off = 0; if (cfg.sky === 'gaps') { if (plan.gaps.some(g => t >= g[0] && t < g[1])) return null; if (t >= plan.bad[0] && t < plan.bad[1]) off = cfg.rtkBad; }
+      return [P[0] + e[0] + off * Math.cos(away), P[1] + e[1] + off * Math.sin(away), wrap(P[2] + e[2])];
+    }
     function scan(i) {
       const P = truth[i], S = apply(P, cfg.lever, 0), vS = sensorVelocity(vel[i], cfg.lever), movers = carsAt(i), points = [];
       const blocks = boxes.filter(b => Math.hypot(b.x - S[0], b.y - S[1]) < cfg.range + 15).map(b => [b, 0.4]).concat(movers.map(m => [{ x: m.x, y: m.y, l: m.c.l, w: m.c.w, h: m.h }, 0.15]));
@@ -320,7 +464,8 @@
       for (const q of scat) see(q.x, q.y, q.p, [0, 0], 0);
       for (const m of movers) { const c = Math.cos(m.h), s = Math.sin(m.h); for (const o of m.c.scat) { const rx = c * o[0] - s * o[1], ry = s * o[0] + c * o[1]; see(m.x + rx, m.y + ry, 0.8, [m.vx - m.w * ry, m.vy + m.w * rx], 1); } }
       for (let k = 0; k < cfg.clutter; k++) push(2 + noise() * (cfg.range - 2), (noise() * 2 - 1) * cfg.fov, (noise() * 2 - 1) * 10, 2);
-      return { points, movers, gyro: vel[i][2] + (bias + cfg.gyroNoise * gauss(gr)) * Math.PI / 180 };
+      const camera = picture(i, movers, blocks);
+      return { points, movers, camera, rtk: rtkFix(i), gyro: vel[i][2] + (bias + cfg.gyroNoise * gauss(gr)) * Math.PI / 180 };
     }
     return { scenario, truth, vel, boxes, posts, scat, scan, carsAt, frames: truth.length };
   }
@@ -330,7 +475,7 @@
     let t = 0, r = 0, n = 0; const all = [], alr = [];
     for (let i = 1; i < path.length; i++) { const e = mul(inv(mul(inv(truth[i - 1]), truth[i])), mul(inv(path[i - 1]), path[i])); const d = Math.hypot(e[0], e[1]), a = Math.abs(e[2]) * 180 / Math.PI; t += d; r += a; n++; all.push(d); alr.push(a); }
     const L = path.length - 1, off = path.map((p, i) => Math.hypot(p[0] - truth[i][0], p[1] - truth[i][1]));
-    return { mean: off.reduce((s, x) => s + x, 0) / off.length, rpe: t / n, rpeDeg: r / n, rmse: Math.sqrt(all.reduce((s, x) => s + x * x, 0) / n), end: Math.hypot(path[L][0] - truth[L][0], path[L][1] - truth[L][1]), endDeg: Math.abs(wrap(path[L][2] - truth[L][2])) * 180 / Math.PI };
+    return { mean: off.reduce((s, x) => s + x, 0) / off.length, max: Math.max(...off), rpe: t / n, rpeDeg: r / n, rmse: Math.sqrt(all.reduce((s, x) => s + x * x, 0) / n), end: Math.hypot(path[L][0] - truth[L][0], path[L][1] - truth[L][1]), endDeg: Math.abs(wrap(path[L][2] - truth[L][2])) * 180 / Math.PI };
   }
   // Mean squared distance from each point of A to its nearest point in B, in m^2 (ACD); both ways summed is SCD
   function chamfer(A, B) { const cells = [1, 4, 16, 64, 512].map(c => new Grid(B, c)); let s = 0; for (const p of A) { for (const g of cells) { const m = g.nearest(p[0], p[1]); if (m) { s += m.d * m.d; break; } } } return s / A.length; }
@@ -341,5 +486,5 @@
       for (const q of world.scat) { if (seen.has(q)) continue; const dx = q.x - S[0], dy = q.y - S[1]; if (Math.hypot(dx, dy) < cfg.range && Math.abs(wrap(Math.atan2(dy, dx) - P[2])) < cfg.fov && !bl.some(b => hits(S[0], S[1], q.x, q.y, b, 0.4))) seen.add(q); } }
     return [...seen].map(q => [q.x, q.y]);
   }
-  return { DEFAULTS, METHODS, SCENARIOS, rng, wrap, mul, inv, apply, exp, log, solve3, sensorVelocity, predictDoppler, gmWeight, fitSensorVelocity, ransac, toVehicle, velocityFilter, forwardVote, optimiseGraph, LoopCloser, Grid, icp, Odometry, Mapper, makeWorld, score, chamfer, visibleReference };
+  return { DEFAULTS, VIEWS, SKIES, RTK_PLAN, MapAnchor, METHODS, crossRays, bearing, CameraTracker, SCENARIOS, rng, wrap, mul, inv, apply, exp, log, solve3, sensorVelocity, predictDoppler, gmWeight, fitSensorVelocity, ransac, toVehicle, velocityFilter, forwardVote, optimiseGraph, LoopCloser, Grid, icp, Odometry, Mapper, makeWorld, score, chamfer, visibleReference };
 });

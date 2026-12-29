@@ -18,7 +18,7 @@ A complete source-available toolkit for sub-inch civil-engineering terrain surve
 
 <a href="https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/radar_odometry/"><img src="docs/radar-odometry.webp" alt="Radar odometry simulator: a car drives around a city block while its estimated path is drawn beside the true path, next to a chart of Doppler speed against direction" width="98%"></a>
 
-**[Run the radar odometry simulator](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/radar_odometry/):** a car tracks its own path using radar. Compare seven methods on simulated scans, including a gyroscope and loop closure, and read the [paper with worked solutions](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/papers/radar_motion_tracking_worked_solutions.html).
+**[Run the radar odometry simulator](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/radar_odometry/):** a car tracks its own path using radar, a camera, an IMU and RTK. Compare twelve methods on simulated scans, in clear weather, fog and darkness, and read the [paper with worked solutions](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/papers/radar_motion_tracking_worked_solutions.html).
 
 ## Project Status & Roadmap
 
@@ -89,7 +89,7 @@ See the [paper folder index](paper/README.md) for everything.
 | [`worked_solutions/MASTER_WORKED_SOLUTIONS.xlsx`](paper/worked_solutions/MASTER_WORKED_SOLUTIONS.xlsx) | **Worked Solutions Workbook** — formula-driven Excel spreadsheet for all 12 problems + 100 ft link-budget sweep |
 | [`worked_solutions/MASTER_WORKED_SOLUTIONS.ipynb`](paper/worked_solutions/MASTER_WORKED_SOLUTIONS.ipynb) | **Worked Solutions Notebook** — executable Jupyter notebook verifying Problems 1–12 with SNR & thermal tomography plots |
 | [`notes/SEMINAR_SIMPLE_CONCEPTS.md`](paper/notes/SEMINAR_SIMPLE_CONCEPTS.md) | **Seminar Teaching Guide** — plain-English core concepts, intuition & 10-minute live simulator demo script |
-| [`papers/radar_motion_tracking_worked_solutions.pdf`](paper/papers/radar_motion_tracking_worked_solutions.pdf) | How a car can track its own motion with radar, with 18 worked examples and practice problems ([web version](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/papers/radar_motion_tracking_worked_solutions.html)) |
+| [`papers/radar_motion_tracking_worked_solutions.pdf`](paper/papers/radar_motion_tracking_worked_solutions.pdf) | How a car can track its own motion with radar, with 23 worked examples and practice problems ([web version](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/papers/radar_motion_tracking_worked_solutions.html)) |
 | [`papers/airborne_acoustic_visual_3dgs_slam.pdf`](paper/papers/airborne_acoustic_visual_3dgs_slam.pdf) | Research paper: Airborne Acoustic-Visual 3DGS-SLAM |
 | [`papers/acoustic_visual_sync_paper.pdf`](paper/papers/acoustic_visual_sync_paper.pdf) | Acoustic-visual synchronization methodology paper |
 | [`papers/unified_100ft_acoustic_visual_3dgs_slam_v2.pdf`](paper/papers/unified_100ft_acoustic_visual_3dgs_slam_v2.pdf) | Unified 100 ft benchmark paper |

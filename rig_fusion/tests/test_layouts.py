@@ -60,10 +60,13 @@ def test_every_feature_on(name, browser, serve, tmp_path, demo_lines, request): 
     press = (lambda where: page.locator(where).tap()) if touch else (lambda where: page.locator(where).click())
 
     def fits(where):
-        got = page.evaluate(SIZES)
-        if not touch:
-            got["small"] = []
-        assert got == {"wide": 0, "small": [], "text": [], "out": [], "cut": []}, where
+        # Phones and computers use different fonts, so check a wide one as well as this computer's own.
+        for font in ("'DejaVu Sans', Verdana", ""):
+            page.evaluate("font => { document.body.style.fontFamily = font; }", font)
+            got = page.evaluate(SIZES)
+            if not touch:
+                got["small"] = []
+            assert got == {"wide": 0, "small": [], "text": [], "out": [], "cut": []}, (where, font)
         if folder := request.config.getoption("--pictures"):
             page.screenshot(path=f"{folder}/{name}-{where}.png")
 

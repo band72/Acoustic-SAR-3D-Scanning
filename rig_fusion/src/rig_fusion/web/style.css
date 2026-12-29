@@ -41,7 +41,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: 
 dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; } dl:empty { display: none; }
 dl div { display: grid; align-content: start; } dt { color: var(--dim); font-size: 13px; line-height: 1.3; } dd { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 #found { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } #found dd { font-size: 16px; } #saves { margin-top: 12px; }
-#tabs { grid-area: tabs; position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--panel); border-top: 1px solid var(--line); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#tabs { grid-area: tabs; position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: repeat(4, auto); background: var(--panel); border-top: 1px solid var(--line); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 #tabs button { border: 0; border-radius: 0; background: none; min-height: 52px; padding: 4px; color: var(--dim); border-top: 3px solid transparent; } #tabs [aria-selected=true] { color: var(--ink); font-weight: 600; border-top-color: var(--main); }
 .panel { grid-area: panel; padding: 16px calc(var(--gap) + env(safe-area-inset-right)) 20px calc(var(--gap) + env(safe-area-inset-left)); }
 #app:not([data-tab=map]) :is(#map, #readings), #app[data-tab=map] .panel, #app[data-tab=drives] :is(#check, #settings), #app[data-tab=check] :is(#drives, #settings), #app[data-tab=settings] :is(#drives, #check) { display: none; }
@@ -70,7 +70,7 @@ input:user-invalid { border-color: var(--bad); } .stick { position: sticky; bott
   #app { height: 100vh; height: 100dvh; grid-template: "head head" auto "notice notice" auto "map tabs" auto "map side" minmax(0, 1fr) / minmax(0, 1fr) min(46%, 330px); }
   #app[data-tab] { grid-template-rows: auto auto auto minmax(0, 1fr); } #app[data-tab] #map { display: block; }
   #map { border-right: 1px solid var(--line); } header { padding-block: 4px; } #legend button { min-height: 36px; padding: 2px 8px; font-size: 13px; }
-  #tabs { position: static; border-bottom: 1px solid var(--line); padding: 0 env(safe-area-inset-right) 0 0; } #tabs button { min-height: 44px; border-top: 0; border-bottom: 3px solid transparent; font-size: 15px; } #tabs [aria-selected=true] { border-bottom-color: var(--main); }
+  #tabs { position: static; border-bottom: 1px solid var(--line); padding: 0 env(safe-area-inset-right) 0 0; } #tabs button { min-height: 44px; border-top: 0; border-bottom: 3px solid transparent; font-size: 14px; } #tabs [aria-selected=true] { border-bottom-color: var(--main); }
   #tab-map span:first-child { display: none; } #tab-map span + span { display: inline; }
   .panel, #readings { grid-area: side; overflow-y: auto; overscroll-behavior: contain; padding: 12px calc(var(--gap) + env(safe-area-inset-right)) 12px var(--gap); } dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stick { position: static; }
 }

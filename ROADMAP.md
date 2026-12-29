@@ -46,7 +46,7 @@ Priority: **P1** blocks a milestone, **P2** is important, **P3** is cleanup.
 | ☑ | 1.1 | Replace the absorption approximation with the full ISO 9613-1 formula (Python code only; the older browser simulators still use the approximation) | M1 | P1 | – |
 | ☐ | 1.2 | Redo the 100 ft link budget; choose a new frequency, source level or maximum range | M1 | P1 | 1.1 |
 | ☐ | 1.3 | Rework Problem 10 and the 25 Hz Doppler threshold | M1 | P1 | – |
-| ☐ | 1.4 | Reconcile the ~$680 cost with the $2,140 parts list | M1 | P1 | – |
+| ☑ | 1.4 | Reconcile the ~$680 cost with the $2,140 parts list | M1 | P1 | – |
 | ☐ | 1.5 | State separate targets for resolution, relative accuracy and absolute accuracy | M1 | P1 | – |
 | ☐ | 1.6 | Turn the 12 worked problems into unit tests | M1 | P2 | 1.1, 1.3 |
 | ☐ | 2.1 | Remove the hard-coded terrain from `EdgeLockedTerrainSDF` (CLI, vector engine and HUD) | M2 | P1 | 0.1 |
@@ -109,7 +109,7 @@ Options are a lower frequency, a louder source, a longer chirp or a shorter clai
 - **Accuracy target:** the checklist accepts RTK errors of 1.4 cm horizontal and 2.0 cm vertical, so 5–15 mm absolute accuracy is not supported. A relative target may be.
 - **SAR focusing:** at 79 GHz, a quarter wavelength is 0.95 mm. RTK alone cannot track motion that finely, so autofocus or a precision rail is essential.
 - **Aperture sampling:** the moving radar profile runs at 20 frames per second. At 1.5 m/s the rover moves 75 mm between frames, which leaves large gaps in the synthetic aperture.
-- **Cost:** the parts list totals $2,140 (450 + 720 + 600 + 250 + 120), against the README's ~$680.
+- **Cost:** the parts list totals $2,140 (450 + 720 + 600 + 250 + 120), and the README now says so. The ~$680 figure belongs to the camera and sound rig, which has no radar; no parts list for it is in the project.
 
 ## Proposed Data & Results Section
 

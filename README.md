@@ -94,9 +94,10 @@ See the [paper folder index](paper/README.md) for everything.
 | [`papers/acoustic_visual_sync_paper.pdf`](paper/papers/acoustic_visual_sync_paper.pdf) | Acoustic-visual synchronization methodology paper |
 | [`papers/unified_100ft_acoustic_visual_3dgs_slam_v2.pdf`](paper/papers/unified_100ft_acoustic_visual_3dgs_slam_v2.pdf) | Unified 100 ft benchmark paper |
 | [`papers/Wave_Space_Acoustic_Civil_Surveying_Complete_Monograph.pdf`](paper/papers/Wave_Space_Acoustic_Civil_Surveying_Complete_Monograph.pdf) | Complete monograph on wave-space acoustic civil surveying |
+| [`hardware/four_sensor_rig_schematic.pdf`](paper/hardware/four_sensor_rig_schematic.pdf) | Schematic, wire list and build order for a radar, camera, IMU and RTK rig (design only, not built yet) |
 | [`hardware/Field_Calibration_and_Commissioning_Checklist.pdf`](paper/hardware/Field_Calibration_and_Commissioning_Checklist.pdf) | Field calibration & commissioning checklist |
 | [`hardware/DIY_mmWave_SAR_LevelSet_Mapping_Package.pdf`](paper/hardware/DIY_mmWave_SAR_LevelSet_Mapping_Package.pdf) | DIY mmWave SAR level-set mapping guide |
-| [`hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx`](paper/hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx) | Bill of materials and code reference for the ~$680 DIY mmWave SAR rig |
+| [`hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx`](paper/hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx) | Bill of materials and code reference for the ~$2,140 DIY mmWave SAR rig |
 | [`archive/Complete_3D_Vector_Surveying_Compendium_and_Chat_Archive.pdf`](paper/archive/Complete_3D_Vector_Surveying_Compendium_and_Chat_Archive.pdf) | Full project compendium and development archive |
 
 ---
@@ -159,7 +160,7 @@ pip install -r requirements.txt
 - **Radar:** TI AWR2243BOOST + DCA1000EVM (77–80.5 GHz sweep, 3.17 GHz sampled, 4.7 cm range resolution)
 - **Compute:** NVIDIA Jetson Orin Nano (FP16 / TensorRT)
 - **GNSS/IMU:** ArduSimple simpleRTK3B (RTK-fixed)
-- **Approximate BOM:** ~$680
+- **Approximate BOM:** ~$2,140 for the radar rig, from the [parts list](paper/hardware/DIY_mmWave_SAR_Code_and_BOM.xlsx). A camera, IMU and timing board are not included
 
 ## License
 

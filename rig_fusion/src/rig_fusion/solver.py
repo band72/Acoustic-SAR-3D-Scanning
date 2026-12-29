@@ -223,7 +223,8 @@ def _add_camera(
         cx, cy, head = shot[f, 0] + lever * co, shot[f, 1] + lever * si, shot[f, 2] + t.bearing
         far = np.where(t.far > 0, t.far - v[f] * hidden[1] * np.cos(t.bearing), 0.0) * used
         ch, sh = np.cos(head), np.sin(head)
-        w, wf = used.astype(float), wr * used
+        w = used.astype(float)
+        wf = wr * w
         px, py, ok = _cross(cx, cy, head, w, far, wf)
 
         def gap(

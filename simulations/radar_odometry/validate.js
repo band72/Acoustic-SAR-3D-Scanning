@@ -12,8 +12,10 @@ function trial({ scenario, seed, set, only, tag }) {
     const s = w.scan(i); n += s.points.length; peak = Math.max(peak, s.points.filter(p => p.kind === 1).length / s.points.length);
     od.forEach(o => { o.step(s); if (o === cam && o.last.camera.length) eye++; if (o.id === 'radar' && scenario === 'loop') map.step(o.pose, s, o.last.inliers); });
   }
-  if (tag) return { tag, scenario, seed, eye: eye / w.frames, scores: Object.fromEntries(od.map(o => [o.id, R.score(o.path, w.truth)])) };
-  const out = { scenario, seed, eye: eye / w.frames, loops: od.find(o => o.id === 'loop').closer.closed.length, points: n / w.frames, peak, scores: Object.fromEntries(od.map(o => [o.id, R.score(o.path, w.truth)])) };
+  // The whole-drive solve has two results: the pose it gave at each moment (live), and the path after the last solve (fix)
+  const fix = od.find(o => o.id === 'fix'), scores = {}; if (fix) fix.settle(); for (const o of od) scores[o.id] = R.score(o.path, w.truth); if (fix) { scores.live = R.score(fix.live, w.truth); scores.fix.delay = fix.delay; }
+  if (tag) return { tag, scenario, seed, eye: eye / w.frames, scores };
+  const out = { scenario, seed, eye: eye / w.frames, loops: od.find(o => o.id === 'loop').closer.closed.length, points: n / w.frames, peak, scores };
   if (scenario === 'loop') {
     const ref = R.visibleReference(w, cfg), rand = R.rng(seed), some = map.raw.map(p => [rand(), p]).sort((a, b) => a[0] - b[0]).slice(0, map.global.length).map(p => p[1]);
     const m = A => { const acd = R.chamfer(A, ref); return { points: A.length, acd, scd: acd + R.chamfer(ref, A) }; };
@@ -55,6 +57,15 @@ else (async () => {
     const v = od[1].v, t = w.vel[149]; check('noise-free speed and turn rate recovered', near(v[0], t[0], 1e-6) && near(v[2], t[2], 1e-6));
     for (const o of od.filter(o => o.id !== 'icp')) { const s = R.score(o.path, w.truth.slice(0, 150)); check(`noise-free ${o.id}: under 1 cm a step`, s.rpe < 0.01, `${(s.rpe * 100).toFixed(2)} cm`); }
   }
+  { // Whole-drive solve: hidden errors put into nearly noise-free data must be found, and the path recovered
+    const c = { ...clean, gyroBias: 1, camDelay: 0.05, seed: 3 }, w = R.makeWorld('loop', c), o = new R.Odometry('fix', c, w.truth[0]); let turn = 0, n = 0;
+    for (let i = 0; i < 200; i++) { const s = w.scan(i); o.step(s); turn += s.gyro - w.vel[i][2]; n++; } o.settle(); const s = R.score(o.path, w.truth.slice(0, 200));
+    check('whole-drive solve finds the gyro’s steady error', near(o.bias, turn / n, 0.02 * D), `${(o.bias / D).toFixed(3)} of ${(turn / n / D).toFixed(3)} deg/s`);
+    check('whole-drive solve finds the camera clock error', near(o.delay, 0.05, 0.01), `${(o.delay * 1000).toFixed(0)} of 50 ms`); check('whole-drive solve recovers the path', s.max < 0.02, `worst moment ${(s.max * 100).toFixed(2)} cm`);
+    check('one false speed is replaced', R.steadySpeed([8, 8, 8, 10, 8, 8, 8], 0.5).every(v => v === 8));
+    const pts = [0, 0.1, 0.2, 0.3, -0.1].map(az => ({ az, vd: R.predictDoppler(az, [13.5, 0]) })).concat([-0.2, -0.3, 0.4].map(az => ({ az, vd: R.predictDoppler(az, [10, 0]) }))), v = near => R.forwardVote(pts, 0, R.DEFAULTS, near).v;
+    check('a speed the car cannot have reached is not allowed to win', near(v(null), 13.5, 1e-9) && near(v([10, 0.8]), 10, 1e-9));
+  }
   { // Every number printed in the paper's worked examples
     const say = (name, got, want, t) => check(`worked example, ${name}`, near(got, want, t), `${got.toFixed(5)}`);
     const lam = 299792458 / 77e9; say('1 wavelength mm', lam * 1e3, 3.893, 5e-4); say('1 Doppler shift Hz', 2 * 10 / lam, 5137, 0.5);
@@ -86,27 +97,34 @@ else (async () => {
     say('problem 12', gain(0.05, 0.02), 0.862, 5e-4); say('problem 13 deg', 0.3 * 0.1 / D, 1.72, 5e-3); say('problem 13 m', 15 * 0.03, 0.45, 1e-9);
     const bad = new R.MapAnchor(R.DEFAULTS); for (let i = 0; i < 20; i++) bad.step([i, 0, 0], 1, [i, 0, 0]); bad.step([20, 0, 0], 1, [20, 1.5, 0]); check('a false RTK fix is refused', bad.refused);
     let p; for (let i = 21; i < 45; i++) p = bad.step([i, 0, 0], 1, [i, 1.5, 0]); check('RTK that keeps insisting is believed again', near(p[1], 1.5, 0.05));
-    const e = R.mul(R.inv([0.8, 0, 0.02]), [0.83, 0.04, 0.03]); say('23 step error m', Math.hypot(e[0], e[1]), 0.05, 1e-9); say('23 step error deg', e[2] / D, 0.573, 5e-4);
+    const gapped = R.optimiseGraph([[0, 0, 0], [10, 0, 0], [20, 0, 0], [30, 0, 0]], [0, 1, 2].map(i => ({ i, j: i + 1, Z: [10, 0, 0], w: [100, 1, 1] })).concat([{ i: 0, j: 3, Z: [30.3, 0, 0], w: [1e4, 1, 1] }])).map(p => p[0]);
+    say('23 stop 1', gapped[1], 10.0997, 5e-5); say('23 stop 2', gapped[2], 20.1993, 5e-5); say('23 stop 3', gapped[3], 30.2990, 5e-5);
+    say('24 gyro error deg/s', (14 - 12) / 10, 0.2, 1e-9); say('24 clock error s', 1.15 * D / 0.4, 0.05, 5e-4); say('25 limit m/s', R.DEFAULTS.maxAccel * R.DEFAULTS.dt, 0.8, 1e-9);
+    say('26 random part cm', 1.4 / Math.sqrt(49), 0.2, 1e-9); say('26 with wander cm', Math.hypot(0.2, 1), 1.02, 5e-3);
+    const g2 = R.optimiseGraph([[0, 0, 0], [5, 0, 0], [10, 0, 0]], [0, 1].map(i => ({ i, j: i + 1, Z: [5, 0, 0], w: [100, 1, 1] })).concat([{ i: 0, j: 2, Z: [10.4, 0, 0], w: [1e4, 1, 1] }])).map(p => p[0]); say('problem 14 stop 1', g2[1], 5.199, 5e-4); say('problem 14 stop 2', g2[2], 10.398, 5e-4);
+    say('problem 15 s', 0.86 * D / 0.3, 0.05, 5e-4);
+    const e = R.mul(R.inv([0.8, 0, 0.02]), [0.83, 0.04, 0.03]); say('27 step error m', Math.hypot(e[0], e[1]), 0.05, 1e-9); say('27 step error deg', e[2] / D, 0.573, 5e-4);
   }
 
   // Comparison, spread over the processor cores (one is left free)
   const jobs = [...Array(10).keys()].map(i => ({ scenario: 'loop', seed: i + 1 })).concat([...Array(20).keys()].map(i => ({ scenario: 'truck', seed: i + 1 })));
-  const four = ['bal', 'cam', 'camloop', 'all'];
-  for (let seed = 1; seed <= 10; seed++) { for (const view of ['fog', 'dark']) jobs.push({ tag: view, scenario: 'loop', seed, set: { view }, only: four }); for (const ms of [20, 50, 100]) jobs.push({ tag: `late ${ms}`, scenario: 'loop', seed, set: { camDelay: ms / 1000 }, only: ['cam', 'all'] }); }
-  const n = Math.max(1, Math.min(4, os.cpus().length - 1)), out = [], extra = [];
+  const four = ['bal', 'cam', 'camloop', 'all', 'fix'];
+  for (let seed = 1; seed <= 10; seed++) { for (const view of ['fog', 'dark']) jobs.push({ tag: view, scenario: 'loop', seed, set: { view }, only: four }); for (const ms of [20, 50, 100]) jobs.push({ tag: `late ${ms}`, scenario: 'loop', seed, set: { camDelay: ms / 1000 }, only: ['cam', 'all', 'fix'] }); for (const cm of [1, 2]) jobs.push({ tag: `wander ${cm}`, scenario: 'loop', seed, set: { rtkWander: cm / 100 }, only: ['all', 'fix'] }); }
+  for (let seed = 31; seed <= 50; seed++) for (const scenario of ['loop', 'truck']) jobs.push({ tag: `new ${scenario}`, scenario, seed, only: ['all', 'fix'] });   // layouts never looked at while the method was being built
+  const n = Math.max(1, Math.min(8, os.cpus().length - 2)), out = [], extra = [];
   await Promise.all([...Array(n).keys()].map(k => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: jobs.filter((_, i) => i % n === k) }); w.on('message', m => (m.tag ? extra : out).push(m)); w.on('error', no); w.on('exit', ok); })));
   out.sort((a, b) => a.scenario.localeCompare(b.scenario) || a.seed - b.seed);
   const med = a => { a = [...a].sort((x, y) => x - y); const h = a.length >> 1; return a.length % 2 ? a[h] : (a[h - 1] + a[h]) / 2; }, sum = {};
   for (const sc of ['loop', 'truck']) {
     const t = out.filter(o => o.scenario === sc); sum[sc] = { runs: t.length, points: med(t.map(o => o.points)), peak: med(t.map(o => o.peak)), methods: {} };
     console.log(`\n${R.SCENARIOS[sc]}: ${t.length} runs, ${sum[sc].points.toFixed(0)} points a scan. Medians:`);
-    for (const m of R.METHODS) {
+    for (const m of [...R.METHODS, { id: 'live', name: '  same, as given live' }]) {
       const g = k => t.map(o => o.scores[m.id][k]), end = g('end'), r = sum[sc].methods[m.id] = { rpe: med(g('rpe')), rpeDeg: med(g('rpeDeg')), mean: med(g('mean')), max: med(g('max')), end: med(end), worst: Math.max(...end), lost: end.filter(e => e > 5).length };
-      console.log(`  ${m.name.padEnd(27)} step ${(r.rpe * 100).toFixed(2)} cm ${r.rpeDeg.toFixed(3)} deg   average off ${(r.mean * 100).toFixed(0)} cm   end ${(r.end * 100).toFixed(0)} cm   worst ${(r.worst * 100).toFixed(0)} cm   over 500 cm off: ${r.lost}`);
+      console.log(`  ${m.name.padEnd(30)} step ${(r.rpe * 100).toFixed(2)} cm ${r.rpeDeg.toFixed(3)} deg   average off ${(r.mean * 100).toFixed(m.id === 'fix' || m.id === 'live' ? 2 : 0)} cm (worst run ${(Math.max(...g('mean')) * 100).toFixed(1)})   end ${(r.end * 100).toFixed(0)} cm   worst ${(r.worst * 100).toFixed(0)} cm   over 500 cm off: ${r.lost}`);
     }
   }
-  sum.extra = {}; console.log('\nCity block under other conditions, median average off and worst moment (cm):');
-  for (const tag of [...new Set(jobs.filter(j => j.tag).map(j => j.tag))]) { const t = extra.filter(o => o.tag === tag); sum.extra[tag] = { eye: med(t.map(o => o.eye)), ...Object.fromEntries(Object.keys(t[0].scores).map(m => [m, { mean: med(t.map(o => o.scores[m].mean)), max: med(t.map(o => o.scores[m].max)) }])) }; console.log(`  ${tag.padEnd(9)} camera used in ${(sum.extra[tag].eye * 100).toFixed(0)}% of scans  ` + Object.keys(t[0].scores).map(m => `${m} ${(sum.extra[tag][m].mean * 100).toFixed(0)}/${(sum.extra[tag][m].max * 100).toFixed(0)}`).join('  ')); }
+  sum.extra = {}; console.log('\nOther conditions (city block unless named), median average off and worst moment (cm):');
+  for (const tag of [...new Set(jobs.filter(j => j.tag).map(j => j.tag))]) { const t = extra.filter(o => o.tag === tag); sum.extra[tag] = { eye: med(t.map(o => o.eye)), ...Object.fromEntries(Object.keys(t[0].scores).map(m => [m, { mean: med(t.map(o => o.scores[m].mean)), max: med(t.map(o => o.scores[m].max)), high: Math.max(...t.map(o => o.scores[m].mean)) }])) }; console.log(`  ${tag.padEnd(9)} ${(t[0].scores.cam ? `camera method used it in ${(sum.extra[tag].eye * 100).toFixed(0)}% of scans` : '').padEnd(40)}` + Object.keys(t[0].scores).map(m => `${m} ${(sum.extra[tag][m].mean * 100).toFixed(1)}/${(sum.extra[tag][m].max * 100).toFixed(0)}`).join('  ')); }
   for (const sc of ['loop', 'truck']) sum[sc].eye = med(out.filter(o => o.scenario === sc).map(o => o.eye));
   const loops = out.filter(o => o.map); sum.map = {};
   for (const k of ['none', 'random', 'filtered']) { sum.map[k] = Object.fromEntries(['points', 'acd', 'scd'].map(f => [f, med(loops.map(o => o.map[k][f]))])); console.log(`  map ${k.padEnd(9)} ${sum.map[k].points.toFixed(0)} points  ACD ${(sum.map[k].acd * 1e4).toFixed(0)} cm²  SCD ${(sum.map[k].scd * 1e4).toFixed(0)} cm²`); }
@@ -119,6 +137,9 @@ else (async () => {
   check('camera lowers the average error in clear weather', L.cam.mean < L.bal.mean * 0.7);
   check('in fog and dark the camera does no harm', ['fog', 'dark'].every(v => sum.extra[v].cam.mean <= sum.extra[v].bal.mean * 1.05));
   check('all four sensors beat any three', L.all.mean < L.cam.mean * 0.7 && L.all.mean < L.rtk.mean && K.all.mean < K.cam.mean);
+  check('whole-drive solve: about 1 cm average on both scenes', L.fix.mean < 0.011 && K.fix.mean < 0.011, `${(L.fix.mean * 100).toFixed(2)} and ${(K.fix.mean * 100).toFixed(2)} cm`);
+  check('and on 20 new layouts of each', ['new loop', 'new truck'].every(t => sum.extra[t].fix.mean < 0.011), ['new loop', 'new truck'].map(t => `${(sum.extra[t].fix.mean * 100).toFixed(2)} (worst run ${(sum.extra[t].fix.high * 100).toFixed(2)})`).join(' and ') + ' cm');
+  check('live, it beats the one-step method in every condition', L.live.mean < L.all.mean / 2 && K.live.mean < K.all.mean / 2 && Object.values(sum.extra).every(e => e.live.mean < e.all.mean));
   check('map filter moves the map closer to the truth', sum.map.filtered.acd < sum.map.random.acd && sum.map.filtered.scd < sum.map.random.scd);
   if (process.argv.includes('--write')) fs.writeFileSync(path.join(__dirname, 'results.json'), JSON.stringify({ note: 'Simulated. Lengths in this file are in m; the printed tables are in cm. Written by: node validate.js --write', summary: sum, runs: out }, null, 1));
   console.log(bad ? `${bad} check(s) failed` : 'All checks passed'); process.exitCode = bad ? 1 : 0;

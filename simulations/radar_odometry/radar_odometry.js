@@ -39,6 +39,10 @@
     rtkPos: 0.014, rtkDeg: 0.15,                 // m and deg, 1-sigma for a good RTK fix with two antennas
     rtkInsist: 2,       // s of steady disagreement after which RTK is believed again
     rtkBad: 1.5,        // m, error during the short spell of false fixes
+    rtkWander: 0, wanderTime: 30,                // m and s: an RTK error that drifts slowly instead of changing at every fix
+    // Whole-drive solve: how often (scans), rounds, longest camera track piece (scans)
+    solveEvery: 10, solveRounds: 5, liveRounds: 2, solveTrack: 20, maxAccel: 8, minVote: 8, errCoast: 0.3,   // m/s^2; points that must agree on a speed; m/s, error of a speed that is only carried over
+    errSpeed: 0.02, errTurn: 0.5, errRange: 1.5, speedJump: 0.5,   // m/s, deg/s, m, m/s
     seed: 1
   };
   const SKIES = { open: 'Clear sky', gaps: 'Blocked at times', none: 'No RTK' };
@@ -138,11 +142,12 @@
 
   // ---------- gyroscope: not in the ICRA 2024 paper ----------
   // The gyro gives the turn rate, so each point alone suggests a forward speed. The most popular one wins.
-  function forwardVote(pts, w, cfg) {
+  // near, when given, is [speed, limit]: only speeds that close are allowed.
+  function forwardVote(pts, w, cfg, near) {
     const vy = w * cfg.lever; let best = [];
     for (const p of pts) {
       const c = Math.cos(p.az); if (c < 0.3) continue;
-      const v = -(p.vd + Math.sin(p.az) * vy) / c, inl = pts.filter(o => Math.abs(o.vd - predictDoppler(o.az, [v, vy])) < cfg.ransacTol);
+      const v = -(p.vd + Math.sin(p.az) * vy) / c; if (near && Math.abs(v - near[0]) > near[1]) continue; const inl = pts.filter(o => Math.abs(o.vd - predictDoppler(o.az, [v, vy])) < cfg.ransacTol);
       if (inl.length > best.length) best = inl;
     }
     if (best.length < 3) return null;
@@ -165,6 +170,16 @@
     const c = Math.cos(T[2]), s = Math.sin(T[2]), dx = q[0] - T[0], dy = q[1] - T[1], x = c * dx + s * dy - lever, y = -s * dx + c * dy, r2 = x * x + y * y, gx = -y / r2, gy = x / r2;
     const px = gx * c - gy * s, py = gx * s + gy * c;   // slope with respect to the point
     return { az: Math.atan2(y, x), r: Math.sqrt(r2), J: [-px, -py, px * q[1] - py * q[0]] };
+  }
+  // Radar points in the same direction give the distance the camera cannot measure (0 when there is none to trust)
+  function radarDistance(radar, cfg) {
+    const dirs = radar.map(p => [Math.atan2(p.y, p.x - cfg.camLever), Math.hypot(p.x - cfg.camLever, p.y)]);
+    return az => { const n = dirs.filter(q => Math.abs(q[0] - az) < 0.02).map(q => q[1]); if (!n.length || Math.max(...n) - Math.min(...n) > 1.5) return 0; return n.reduce((a, b) => a + b, 0) / n.length; };
+  }
+  // The camera cannot tell that a feature is on the car ahead, but Doppler can. Positive: most radar points in that direction are moving.
+  function movingVotes(points, inliers, cfg) {
+    const fixed = new Set(inliers), dirs = points.map(p => [Math.atan2(p.y, p.x - cfg.camLever), fixed.has(p) ? -1 : 1]);
+    return az => dirs.reduce((s, q) => s + (Math.abs(q[0] - az) < 0.02 ? q[1] : 0), 0);
   }
   class CameraTracker {
     constructor(cfg) { this.cfg = cfg; this.tracks = new Map(); this.sig = Math.hypot(VIEWS[cfg.view].sig, cfg.poseJitter) * Math.PI / 180; }
@@ -189,9 +204,7 @@
       return out;
     }
     remember(camera, frame, radar) {
-      // Radar points in the same direction give the distance the camera cannot measure
-      const dirs = radar.map(p => [Math.atan2(p.y, p.x - this.cfg.camLever), Math.hypot(p.x - this.cfg.camLever, p.y)]);
-      const distance = az => { const n = dirs.filter(q => Math.abs(q[0] - az) < 0.02).map(q => q[1]); if (!n.length || Math.max(...n) - Math.min(...n) > 1.5) return 0; return n.reduce((a, b) => a + b, 0) / n.length; };
+      const distance = radarDistance(radar, this.cfg);
       for (const m of camera) { let t = this.tracks.get(m.id); if (!t) this.tracks.set(m.id, t = []); t.push([frame, m.az, distance(m.az)]); if (t.length > this.cfg.camKeep) t.shift(); }
       for (const [id, t] of this.tracks) if (frame - t[t.length - 1][0] > 3) this.tracks.delete(id);
     }
@@ -273,6 +286,70 @@
     }
   }
 
+  // ---------- whole-drive solve: not in the ICRA 2024 paper ----------
+  // Adjusts every pose of the drive at once so that all readings fit as well as possible. RTK from both sides of a gap
+  // then repairs the path inside it. It also finds two hidden errors: the gyro's steady error and the camera's clock error.
+  // log, one entry per scan: { v: forward speed from Doppler, sure: false if only carried over, gyro, rtk, camera: [{ id, az, far, moving }] }.
+  // far: radar distance in that direction, 0 if none. moving: radar points there whose Doppler does not fit a fixed object, minus those that do.
+  // A car cannot jump in speed: a reading far from the middle value of its 7 neighbours is replaced by that value.
+  function steadySpeed(v, jump) { return v.map((x, i) => { const q = v.slice(Math.max(0, i - 3), i + 4).sort((a, b) => a - b), m = q[q.length >> 1]; return Math.abs(x - m) > jump ? m : x; }); }
+  // rounds: the live solves start from an almost solved path, so they skip the first, loosest ones
+  function solveDrive(path, log, c, rounds = c.solveRounds) {
+    const N = path.length, n = 3 * N, dt = c.dt, D = Math.PI / 180, X = path.map(p => p.slice()), v = steadySpeed(log.map(l => l.v), c.speedJump), hid = [0, 0];   // hid: gyro bias (rad/s), camera delay (s)
+    const ws = 1 / (c.errSlip * dt) ** 2, wt = 1 / (c.errTurn * D * dt) ** 2, sp = Math.max(c.rtkPos, 0.005), st = Math.max(c.rtkDeg, 0.05) * D, sc = Math.hypot(VIEWS[c.view].sig, 0.03) * D, wr = 1 / c.errRange ** 2;
+    // Long camera tracks are cut into pieces so that only nearby poses are linked
+    const open = new Map(), pieces = [], T = c.solveTrack, B = 3 * T + 3;
+    log.forEach((l, i) => { for (const m of l.camera) { let t = open.get(m.id); if (!t || i - t[0][0] >= T) { open.set(m.id, t = []); pieces.push(t); } t.push([i, m.az, m.far, m.moving]); } });
+    const tracks = pieces.filter(t => t.reduce((a, q) => a + q[3], 0) <= 0 && t.length >= 6 && t.filter(q => q[2]).length >= 2);
+    for (let round = Math.max(0, c.solveRounds - rounds), first = round; round < c.solveRounds; round++) {
+      // Normal equations: A holds the poses (each linked only to its neighbours), h and C the two hidden errors
+      const A = new Float64Array(n * B), g = new Float64Array(n), h = [new Float64Array(n), new Float64Array(n)], prior = [1 / D ** 2, 1 / 0.05 ** 2], C = [prior[0], 0, prior[1]], q = [-hid[0] * prior[0], -hid[1] * prior[1]];
+      const add = (at, J, e, w, k, Jk) => {
+        for (let a = 0; a < at.length; a++) { const i = at[a], wa = w * J[a]; g[i] -= wa * e; if (Jk) h[k][i] += wa * Jk; for (let b = 0; b < at.length; b++) if (at[b] <= i) A[i * B + i - at[b]] += wa * J[b]; }
+        if (Jk) { C[2 * k] += w * Jk * Jk; q[k] -= w * Jk * e; }
+      };
+      for (let k = 0; k < 3; k++) add([k], [1], k < 2 ? X[0][k] - path[0][k] : wrap(X[0][2] - path[0][2]), 1e10);   // the start is known
+      for (let i = 1; i < N; i++) { // speed, no sideways slip, and turn rate, each averaged over the step
+        const p = X[i - 1], o = X[i], turn = wrap(o[2] - p[2]), m = p[2] + turn / 2, co = Math.cos(m), si = Math.sin(m), dx = o[0] - p[0], dy = o[1] - p[1], ahead = co * dx + si * dy, side = co * dy - si * dx, at = [3 * i - 3, 3 * i - 2, 3 * i - 1, 3 * i, 3 * i + 1, 3 * i + 2];
+        add(at, [-co, -si, side / 2, co, si, side / 2], ahead - (v[i - 1] + v[i]) / 2 * dt * (1 - turn * turn / 24), 1 / ((log[i].sure && log[i - 1].sure ? c.errSpeed : c.errCoast) * dt) ** 2);
+        add(at, [si, -co, -ahead / 2, -si, co, -ahead / 2], side, ws);
+        add([at[2], at[5]], [-1, 1], turn - ((log[i - 1].gyro + log[i].gyro) / 2 - hid[0]) * dt, wt, 0, dt);
+        const z = log[i].rtk; if (!z) continue;
+        const ex = o[0] - z[0], ey = o[1] - z[1], et = wrap(o[2] - z[2]), w = gmWeight(Math.hypot(ex, ey), [56, 56, 28, 12, 5.6][Math.min(round, 4)] * sp) / (sp * sp);   // a false fix fits nothing else, so it loses its say as the limit tightens
+        add([at[3]], [1], ex, w); add([at[4]], [1], ey, w); add([at[5]], [1], et, gmWeight(et, 4 * st) / (st * st));
+      }
+      const shot = X.map((x, f) => { const u = [v[f], 0, log[f].gyro - hid[0]], P = mul(x, exp(u.map(k => k * hid[1]))), co = Math.cos(P[2]), si = Math.sin(P[2]); return { x: P[0] + c.camLever * co, y: P[1] + c.camLever * si, h: P[2], co, si, u }; });   // where the camera was when each picture was really taken
+      for (const t of tracks) {
+        const ray = t.map(([f, az, far]) => { const S = shot[f]; return [S.x, S.y, S.h + az, 1, far && far - S.u[0] * hid[1] * Math.cos(az), wr]; });
+        const gap = (l, p) => { const r = Math.max(2, Math.hypot(p.x - l[0], p.y - l[1])); return [(Math.cos(l[2]) * (p.y - l[1]) - Math.sin(l[2]) * (p.x - l[0])) / r, r]; };
+        let p = crossRays(ray); for (let k = round > first ? 2 : 0; k < 4 && p; k++) { for (const l of ray) { const [e, r] = gap(l, p); l[3] = gmWeight(e, 3 * sc) / (sc * r) ** 2; l[5] = gmWeight(l[4] ? r - l[4] : 0, 2) * wr / Math.sqrt(ray.length); } p = crossRays(ray); }
+        if (!p) continue; const good = ray.filter(l => gmWeight(gap(l, p)[0], 3 * sc) > 0.5).length; if (good < 5 || good < 0.7 * ray.length) continue;   // a moving feature does not fit one point
+        // The feature's own position is unknown too. It is solved for and removed, which links the poses that saw it.
+        let a = 0, b = 0, d = 0, e1 = 0, e2 = 0, k1 = 0, k2 = 0; const m = 3 * t.length, Qx = new Float64Array(m), Qy = new Float64Array(m);   // links from each pose to the feature
+        ray.forEach((l, k) => {
+          const f = t[k][0], dx = p.x - l[0], dy = p.y - l[1], r2 = dx * dx + dy * dy, r = Math.sqrt(r2), { co, si, u } = shot[f], lx = -c.camLever * si, ly = c.camLever * co;
+          const row = (gx, gy, turn, e, w, Jk) => { const J = [-gx, -gy, turn - gx * lx - gy * ly]; add([3 * f, 3 * f + 1, 3 * f + 2], J, e, w, 1, Jk); a += w * gx * gx; b += w * gx * gy; d += w * gy * gy; e1 += w * gx * e; e2 += w * gy * e; if (Jk) { k1 += w * gx * Jk; k2 += w * gy * Jk; } for (let j = 0; j < 3; j++) { Qx[3 * k + j] += w * J[j] * gx; Qy[3 * k + j] += w * J[j] * gy; } };
+          const e = wrap(Math.atan2(dy, dx) - l[2]), gx = -dy / r2, gy = dx / r2;
+          row(gx, gy, -1, e, gmWeight(e, 3 * sc) / (sc * sc), -(gx * co + gy * si) * u[0] + (-1 - gx * lx - gy * ly) * u[2]);   // direction
+          if (l[4]) row(dx / r, dy / r, 0, r - l[4], l[5]);   // distance from radar
+        });
+        const det = a * d - b * b, ia = d / det, ib = -b / det, id = a / det; C[2] -= k1 * (ia * k1 + ib * k2) + k2 * (ib * k1 + id * k2); q[1] += k1 * (ia * e1 + ib * e2) + k2 * (ib * e1 + id * e2);
+        for (let r = 0; r < m; r++) {
+          const i = 3 * t[(r / 3) | 0][0] + r % 3, m1 = Qx[r] * ia + Qy[r] * ib, m2 = Qx[r] * ib + Qy[r] * id; g[i] += m1 * e1 + m2 * e2; h[1][i] -= m1 * k1 + m2 * k2;
+          for (let o = 0; o <= r; o += 3) { const z = i * B + i - 3 * t[o / 3][0]; for (let k = 0; k < 3 && o + k <= r; k++) A[z - k] -= m1 * Qx[o + k] + m2 * Qy[o + k]; }
+        }
+      }
+      for (let i = 0; i < n; i++) { const lo = Math.max(0, i - B + 1), I = i * B + i; for (let j = lo; j <= i; j++) { const J = j * B + j; let t = A[I - j]; for (let k = lo; k < j; k++) t -= A[I - k] * A[J - k]; if (i > j) A[I - j] = t / A[J - j]; else if (t > 0) A[I - i] = Math.sqrt(t); else return null; } }   // Cholesky
+      const solve = r => { r = r.slice(); for (let i = 0; i < n; i++) { let t = r[i]; for (let k = Math.max(0, i - B + 1); k < i; k++) t -= A[i * B + i - k] * r[k]; r[i] = t / A[i * B]; } for (let i = n - 1; i >= 0; i--) { let t = r[i]; for (let k = i + 1; k < Math.min(n, i + B); k++) t -= A[k * B + k - i] * r[k]; r[i] = t / A[i * B]; } return r; };
+      const y = solve(g), z = h.map(solve), dot = (a, b) => { let t = 0; for (let i = 0; i < n; i++) t += a[i] * b[i]; return t; };
+      const s0 = C[0] - dot(h[0], z[0]), s1 = C[1] - dot(h[0], z[1]), s2 = C[2] - dot(h[1], z[1]), r0 = q[0] - dot(h[0], y), r1 = q[1] - dot(h[1], y), det = s0 * s2 - s1 * s1, u0 = (s2 * r0 - s1 * r1) / det, u1 = (s0 * r1 - s1 * r0) / det;
+      hid[0] += u0; hid[1] += u1; let big = 0; for (let i = 0; i < n; i++) { const step = y[i] - z[0][i] * u0 - z[1][i] * u1; X[(i / 3) | 0][i % 3] += step; big = Math.max(big, Math.abs(step)); }
+      if (round > 4 && big < 1e-4) break;
+    }
+    for (const p of X) p[2] = wrap(p[2]);
+    return { path: X, bias: hid[0], delay: hid[1] };
+  }
+
   // ---------- the methods being compared ----------
   const METHODS = [
     { id: 'icp', name: 'Plain ICP', note: 'Matches shapes only; ignores Doppler' },
@@ -286,12 +363,28 @@
     { id: 'cam', name: 'Camera + radar + IMU', note: 'Adds the directions of tracked image features; ignored when too few are usable' },
     { id: 'camloop', name: 'Camera + radar + IMU + loop', note: 'Also recognizes a known place by sight, then checks it with radar' },
     { id: 'rtk', name: 'RTK alone', note: 'Follows RTK positions; keeps going straight on when the signal is lost' },
-    { id: 'all', name: 'Camera + radar + IMU + RTK', note: 'RTK ties the path to the map; the other three carry it through the gaps' }
+    { id: 'all', name: 'Camera + radar + IMU + RTK', note: 'RTK ties the path to the map; the other three carry it through the gaps' },
+    { id: 'fix', name: 'All four, whole drive solved', note: 'Solves all poses together once a second, so RTK after a gap also repairs the path inside it' }
   ];
   class Odometry {
     constructor(id, cfg, start) { this.id = id; this.cfg = cfg; this.pose = start.slice(); this.v = null; this.n = 0; this.scans = []; this.path = [start.slice()]; this.rand = rng(cfg.seed * 7919 + 17); this.closer = id === 'loop' || id === 'camloop' ? new LoopCloser(cfg) : null; this.bal = ['bal', 'cam', 'camloop', 'all'].includes(id); this.bias = 0; this.cam = id === 'cam' || id === 'camloop' || id === 'all' ? new CameraTracker(cfg) : null;
+      if (id === 'fix') { this.log = []; this.live = [start.slice()]; this.delay = 0; this.still = 0; }
       if (id === 'all') { this.inner = new Odometry('cam', cfg, start); this.anchor = new MapAnchor(cfg); } }
+    // Solve again from all readings so far. The pose at this moment (live) can still move later, when more readings arrive.
+    settle(rounds) { const r = solveDrive(this.path, this.log, this.cfg, rounds); if (!r) return false; this.path = r.path; this.bias = r.bias; this.delay = r.delay; this.pose = r.path[r.path.length - 1].slice(); return true; }
+    // What the forward speed can be now, as [speed, limit]: from recent RTK fixes, else from the last speed and the hardest braking
+    speedLimit(rtk) {
+      const c = this.cfg, L = this.log, s = []; for (let i = L.length - 1, z = rtk; i >= 0 && z && L[i].rtk && s.length < 7; z = L[i--].rtk) s.push((Math.cos(z[2]) * (z[0] - L[i].rtk[0]) + Math.sin(z[2]) * (z[1] - L[i].rtk[1])) / c.dt);
+      if (s.length) return [s.sort((a, b) => a - b)[s.length >> 1], 0.8];   // the middle value ignores the jump at the start of a false fix
+      return L.length ? [L[L.length - 1].v, c.maxAccel * c.dt * (1 + this.still)] : null;
+    }
     step(scan) {
+      if (this.id === 'fix') {
+        const c = this.cfg, old = this.log[this.log.length - 1], near = this.speedLimit(scan.rtk), vote = forwardVote(scan.points, scan.gyro - this.bias, c, near), f = vote && vote.inliers.length >= c.minVote ? vote : null, inliers = f ? f.inliers : [], far = radarDistance(inliers, c), moving = movingVotes(scan.points, inliers, c); this.still = f ? 0 : this.still + 1;
+        const now = { v: f ? f.v : near ? near[0] : 0, sure: !!f, gyro: scan.gyro, rtk: scan.rtk, camera: scan.camera.map(m => ({ id: m.id, az: m.az, far: far(m.az), moving: moving(m.az) })) }; this.log.push(now); let corrected = false;
+        if (this.n++) { this.v = [(old.v + now.v) / 2, 0, (old.gyro + now.gyro) / 2 - this.bias]; this.pose = mul(this.pose, exp(this.v.map(u => u * c.dt))); this.path.push(this.pose.slice()); if (this.n % c.solveEvery === 0) corrected = this.settle(c.liveRounds); this.live.push(this.pose.slice()); }
+        return this.last = { kept: scan.points, inliers, status: f ? 'ok' : 'coasting', vS: [now.v, (scan.gyro - this.bias) * c.lever], iterations: 0, corrected, camera: scan.camera.filter((m, k) => now.camera[k].far).map(m => ({ m })), rtk: !!scan.rtk };
+      }
       if (this.id === 'all') { // the three-sensor path runs untouched inside; RTK places it on the map
         const o = this.inner, last = o.step(scan); if (this.n++) { const T = mul(inv(o.path[o.path.length - 2]), o.pose); this.pose = this.anchor.step(o.pose, Math.hypot(T[0], T[1]), scan.rtk); this.path.push(this.pose.slice()); }
         this.v = o.v; return this.last = { ...last, rtk: this.anchor.used, refused: this.anchor.refused };
@@ -444,10 +537,12 @@
       return out;
     }
     const kr = rng(cfg.seed * 67867967 + 13), plan = RTK_PLAN[scenario], away = 2 * Math.PI * kr();
+    const wr = rng(cfg.seed * 86028121 + 17), hold = Math.exp(-cfg.dt / cfg.wanderTime), drift = [gauss(wr) * cfg.rtkWander, gauss(wr) * cfg.rtkWander];
     function rtkFix(i) {
+      if (cfg.rtkWander) for (const k of [0, 1]) drift[k] = hold * drift[k] + Math.sqrt(1 - hold * hold) * cfg.rtkWander * gauss(wr);
       const t = i * cfg.dt, P = truth[i], e = [gauss(kr) * cfg.rtkPos, gauss(kr) * cfg.rtkPos, gauss(kr) * cfg.rtkDeg * Math.PI / 180]; if (cfg.sky === 'none') return null;
       let off = 0; if (cfg.sky === 'gaps') { if (plan.gaps.some(g => t >= g[0] && t < g[1])) return null; if (t >= plan.bad[0] && t < plan.bad[1]) off = cfg.rtkBad; }
-      return [P[0] + e[0] + off * Math.cos(away), P[1] + e[1] + off * Math.sin(away), wrap(P[2] + e[2])];
+      return [P[0] + e[0] + drift[0] + off * Math.cos(away), P[1] + e[1] + drift[1] + off * Math.sin(away), wrap(P[2] + e[2])];
     }
     function scan(i) {
       const P = truth[i], S = apply(P, cfg.lever, 0), vS = sensorVelocity(vel[i], cfg.lever), movers = carsAt(i), points = [];
@@ -486,5 +581,5 @@
       for (const q of world.scat) { if (seen.has(q)) continue; const dx = q.x - S[0], dy = q.y - S[1]; if (Math.hypot(dx, dy) < cfg.range && Math.abs(wrap(Math.atan2(dy, dx) - P[2])) < cfg.fov && !bl.some(b => hits(S[0], S[1], q.x, q.y, b, 0.4))) seen.add(q); } }
     return [...seen].map(q => [q.x, q.y]);
   }
-  return { DEFAULTS, VIEWS, SKIES, RTK_PLAN, MapAnchor, METHODS, crossRays, bearing, CameraTracker, SCENARIOS, rng, wrap, mul, inv, apply, exp, log, solve3, sensorVelocity, predictDoppler, gmWeight, fitSensorVelocity, ransac, toVehicle, velocityFilter, forwardVote, optimiseGraph, LoopCloser, Grid, icp, Odometry, Mapper, makeWorld, score, chamfer, visibleReference };
+  return { DEFAULTS, VIEWS, SKIES, RTK_PLAN, MapAnchor, METHODS, crossRays, bearing, CameraTracker, SCENARIOS, rng, wrap, mul, inv, apply, exp, log, solve3, sensorVelocity, predictDoppler, gmWeight, fitSensorVelocity, ransac, toVehicle, velocityFilter, forwardVote, optimiseGraph, LoopCloser, steadySpeed, solveDrive, Grid, icp, Odometry, Mapper, makeWorld, score, chamfer, visibleReference };
 });

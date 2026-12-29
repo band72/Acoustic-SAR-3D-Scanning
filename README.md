@@ -16,6 +16,10 @@ A complete source-available toolkit for sub-inch civil-engineering terrain surve
 
 <a href="https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/realistic_environments/"><img src="docs/realistic-environments-main-page.jpg" alt="Main page of the realistic scanning simulations, with forest, park, city, and office and warehouse scenes to choose from" width="98%"></a>
 
+<a href="https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/radar_odometry/"><img src="docs/radar-odometry.webp" alt="Radar odometry simulator: a car drives around a city block while its estimated path is drawn beside the true path, next to a chart of Doppler speed against direction" width="98%"></a>
+
+**[Run the radar odometry simulator](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/radar_odometry/):** a car tracks its own path using only radar. Compare five methods on simulated scans, and read the [paper with worked solutions](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/papers/radar_motion_tracking_worked_solutions.html).
+
 ## Project Status & Roadmap
 
 **Current stage: simulation and theory.** This repository contains no real sensor measurements yet, so every accuracy figure in this repository is a design target or a simulation result.

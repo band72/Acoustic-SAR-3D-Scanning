@@ -38,7 +38,7 @@ section.card{margin-top:16px}
 <body>
 <main>
 <h1>Radar odometry simulator</h1>
-<p>A car works out its own path using only radar. Five methods see the same simulated scans; choose one to follow. The <a href="../../paper/papers/radar_motion_tracking_worked_solutions.html">companion paper</a> explains every equation.</p>
+<p>A car works out its own path from radar. Seven methods see the same simulated scans; choose one to follow. The last two add a small gyroscope, which senses turning. The <a href="../../paper/papers/radar_motion_tracking_worked_solutions.html">companion paper</a> explains every equation.</p>
 <div class="bar">
 <label>Scene<select id="scene"><option value="loop">City block</option><option value="truck">Truck crossing</option></select></label>
 <label>Method to follow<select id="method"></select></label>
@@ -57,12 +57,12 @@ section.card{margin-top:16px}
 <div class="card"><h2>Worked numbers for one point</h2><div id="work" aria-live="off"></div></div>
 </div>
 </div>
-<section class="card"><h2>All five methods on these scans</h2>
-<div class="scroll"><table><thead><tr><th>Method</th><th>Error per scan</th><th>Turn error per scan</th><th>Distance off now</th></tr></thead><tbody id="rows"></tbody></table></div>
+<section class="card"><h2>All seven methods on these scans</h2>
+<div class="scroll"><table><thead><tr><th>Method</th><th>Error per scan</th><th>Turn error per scan</th><th>Average off path</th><th>Distance off now</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p id="stat" style="margin-top:8px;font-size:14px"></p></section>
 <section class="card"><h2>Settings</h2><p style="font-size:14px">Changing a setting restarts the scene.</p>
 <div class="set" id="set"></div></section>
-<p style="margin-top:20px;font-size:14px">Method after D. Casado Herraez and others, “Radar-Only Odometry and Mapping for Autonomous Vehicles”, ICRA 2024. All data here is simulated, and the car is assumed to stay on flat ground.</p>
+<p style="margin-top:20px;font-size:14px">Method after D. Casado Herraez and others, “Radar-Only Odometry and Mapping for Autonomous Vehicles”, ICRA 2024. The gyroscope and loop closure are additions that are not in that paper. All data here is simulated, and the car is assumed to stay on flat ground.</p>
 </main>
 <script src="radar_odometry.js"></script>
 <script>
@@ -71,8 +71,8 @@ const $ = id => document.getElementById(id), DEG = 180 / Math.PI, css = getCompu
 const SET = [
   ['gamma', 'Doppler weight γ in radar ICP', 0, 0.9, 0.05, v => v.toFixed(2)], ['eps', 'Velocity filter limit ε', 0.1, 2, 0.1, v => v.toFixed(1) + ' m/s'],
   ['delta', 'Map filter distance δ', 0.25, 3, 0.25, v => v.toFixed(2) + ' m'], ['sigV', 'Doppler noise', 0, 0.5, 0.02, v => v.toFixed(2) + ' m/s'],
-  ['sigR', 'Range noise', 0, 1, 0.05, v => v.toFixed(2) + ' m'], ['clutter', 'False points per scan', 0, 40, 2, v => String(v)], ['seed', 'Street layout number', 1, 20, 1, v => String(v)]];
-const cfg = { ...RO.DEFAULTS }, q = new URLSearchParams(location.search);
+  ['sigR', 'Range noise', 0, 1, 0.05, v => v.toFixed(2) + ' m'], ['gyroBias', 'Gyro steady error, typical', 0, 2, 0.1, v => v.toFixed(1) + '°/s'], ['clutter', 'False points per scan', 0, 40, 2, v => String(v)], ['seed', 'Street layout number', 1, 20, 1, v => String(v)]];
+const cfg = { ...RO.DEFAULTS, seed: 2 }, q = new URLSearchParams(location.search);
 let world, od, map, i, scan, playing = true, pick = null, owed = 0, last = 0, hitsW = [], hitsD = [], used;
 for (const m of RO.METHODS) $('method').add(new Option(m.name, m.id));
 $('method').value = RO.METHODS.some(m => m.id === q.get('method')) ? q.get('method') : 'filter'; if (q.get('scene') in RO.SCENARIOS) $('scene').value = q.get('scene');
@@ -83,7 +83,7 @@ function restart() {
   world = RO.makeWorld($('scene').value, cfg); od = RO.METHODS.map(m => new RO.Odometry(m.id, cfg, world.truth[0])); map = Object.fromEntries(od.map(o => [o.id, new RO.Mapper(cfg)]));
   i = 0; pick = null; owed = 0; advance(); setPlay(true);
 }
-function advance() { if (i >= world.frames) { setPlay(false); return; } scan = world.scan(i); for (const o of od) { o.step(scan); map[o.id].step(o.pose, scan, o.last.inliers); } i++; if (i >= world.frames) setPlay(false); }
+function advance() { if (i >= world.frames) { setPlay(false); return; } scan = world.scan(i); for (const o of od) { o.step(scan); map[o.id].step(o.pose, scan, o.last.inliers); if (o.last.corrected) map[o.id].rebase(o.path); } i++; if (i >= world.frames) setPlay(false); }
 function setPlay(p) { playing = p; $('play').textContent = p ? 'Pause' : i >= world.frames ? 'Replay' : 'Play'; }
 function fit(cv) { const r = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); } const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
 const chosen = () => pick && scan.points.includes(pick) ? pick : scan.points.find(p => p.kind === 1) || scan.points[0];
@@ -93,6 +93,7 @@ function drawWorld() {
   g.fillStyle = '#262b28'; for (const b of world.boxes) g.fillRect(X(b.x - b.l / 2), Y(b.y + b.w / 2), b.l * k, b.w * k);
   g.fillStyle = '#8b928c'; for (const p of map[o.id].global) g.fillRect(X(p[0]) - .7, Y(p[1]) - .7, 1.4, 1.4);
   const line = (a, c, n) => { g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); a.slice(0, n).forEach((p, j) => j ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); };
+  if (o.closer) { g.strokeStyle = C('accent'); g.lineWidth = 2; for (const l of o.closer.closed) { const a = o.path[l.from], b = o.path[l.to]; g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(b[0]), Y(b[1])); g.stroke(); } }
   line(T, C('ink'), i); line(o.path, C('blue'), i);
   const S = RO.apply(P, cfg.lever, 0); g.fillStyle = '#eceee812'; g.beginPath(); g.moveTo(X(S[0]), Y(S[1])); g.arc(X(S[0]), Y(S[1]), cfg.range * k, -P[2] - cfg.fov, -P[2] + cfg.fov); g.fill();
   const body = (x, y, a, l, wd, c) => { g.save(); g.translate(X(x), Y(y)); g.rotate(-a); g.fillStyle = c; g.fillRect(-l / 2 * k, -wd / 2 * k, l * k, wd * k); g.restore(); };
@@ -116,8 +117,8 @@ function drawWork() {
   out.innerHTML = s + '<div style="color:var(--dim);font-size:13.5px">Click any point in either picture to see its numbers.</div>';
 }
 function drawTable() {
-  $('rows').innerHTML = od.map((o, j) => { const m = RO.METHODS[j], n = o.path.length, s = n > 1 ? RO.score(o.path, world.truth.slice(0, n)) : null; return `<tr class="${o === cur() ? 'on' : ''}"><td>${m.name}<small>${m.note}</small></td>` + (s ? `<td>${(s.rpe * 100).toFixed(2)} cm</td><td>${s.rpeDeg.toFixed(3)}°</td><td>${s.end.toFixed(2)} m</td></tr>` : '<td>–</td><td>–</td><td>–</td></tr>'); }).join('');
-  const mv = scan.points.filter(p => p.kind === 1).length; $('stat').textContent = `Scan ${i} of ${world.frames}: ${scan.points.length} points, ${Math.round(100 * mv / Math.max(1, scan.points.length))}% from moving vehicles.`;
+  $('rows').innerHTML = od.map((o, j) => { const m = RO.METHODS[j], n = o.path.length, s = n > 1 ? RO.score(o.path, world.truth.slice(0, n)) : null; return `<tr class="${o === cur() ? 'on' : ''}"><td>${m.name}<small>${m.note}</small></td>` + (s ? `<td>${(s.rpe * 100).toFixed(2)} cm</td><td>${s.rpeDeg.toFixed(3)}°</td><td>${s.mean.toFixed(2)} m</td><td>${s.end.toFixed(2)} m</td></tr>` : '<td>–</td><td>–</td><td>–</td><td>–</td></tr>'); }).join('');
+  const mv = scan.points.filter(p => p.kind === 1).length; $('stat').textContent = `Scan ${i} of ${world.frames}: ${scan.points.length} points, ${Math.round(100 * mv / Math.max(1, scan.points.length))}% from moving vehicles.`; const lc = od.find(o => o.id === 'loop').closer.closed; if (lc.length) $('stat').textContent += ` Loop closed at scan ${lc[lc.length - 1].to + 1}: ${Math.round(100 * lc[lc.length - 1].share)}% of points matched the old map.`;
 }
 function draw() { used = new Set(cur().last.inliers); drawWorld(); drawDoppler(); drawWork(); drawTable(); }
 const near = (cv, list) => cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let b = null, d = 24; for (const [px, py, p] of list()) { const q = Math.hypot(px - x, py - y); if (q < d) { d = q; b = p; } } if (b) { pick = b; setPlay(false); draw(); } });

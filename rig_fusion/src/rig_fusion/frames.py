@@ -1,6 +1,7 @@
 """The log format: one JSON object per line. The same lines come from a file, a pipe or an upload.
 
-First line:  {"type": "header", "format": "rig-log", "version": 1, "dt": 0.1, "start": [x, y, heading] or null}
+First line:  {"type": "header", "format": "rig-log", "version": 1, "dt": 0.1, "start": [x, y, heading] or null,
+              "gps_pulses": true}   (optional: the pulses are locked to GPS)
 Then:        {"type": "frame", "seq": 0, "t": 0.0, "gyro": rad/s, "rtk": [x, y, heading] or null,
               "radar": [[distance, direction, Doppler], ...], "camera": [[feature number, direction], ...]}
 
@@ -37,6 +38,7 @@ class Header:
     dt: float
     start: Array | None = None  # None: take the first RTK fix
     simulated: bool = False
+    gps_pulses: bool = False  # the pulses are locked to GPS, so RTK has no clock error worth mentioning
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -99,7 +101,7 @@ def parse_header(line: str) -> Header:
     dt = _number(d.get("dt"), "dt")
     if not 0.001 <= dt <= 1:
         raise LogError("dt must be between 0.001 and 1 second")
-    return Header(dt, _pose(d.get("start"), "start"), d.get("simulated") is True)
+    return Header(dt, _pose(d.get("start"), "start"), d.get("simulated") is True, d.get("gps_pulses") is True)
 
 
 def parse_frame(line: str) -> Frame:

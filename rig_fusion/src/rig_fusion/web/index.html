@@ -56,6 +56,12 @@
   </nav>
 
   <section class="panel" id="drives" role="tabpanel" aria-labelledby="tab-drives">
+    <div id="recorder" hidden>
+      <h2>Record a drive</h2>
+      <button class="main" id="record">Start recording</button>
+      <p id="record-note" role="status"></p>
+      <dl id="sensors"></dl>
+    </div>
     <h2>Drives</h2>
     <label>Playback <select id="speed"><option value="0">As fast as possible</option><option value="1">Real time</option><option value="4" selected>4 times faster</option><option value="10">10 times faster</option></select></label>
     <ul id="list"></ul>

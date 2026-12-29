@@ -59,7 +59,7 @@ Current versions, all on the **[project website](https://band72.github.io/Acoust
 | Folder | Contents |
 |---|---|
 | [`radar_sar_suite/`](radar_sar_suite/) | **Radar SAR Suite**: turns a slider scan from an AWR2243 radar into a focused image and compares it with surveyed points. Runs on your computer and opens in your browser: `python -m radar_sar_suite`. Tested on simulated recordings only |
-| [`rig_fusion/`](rig_fusion/README.md) | **Rig fusion**: a Linux program that works out a car's path from radar, camera, IMU and RTK data. Use it from the command line or from a browser on a phone, tablet or desktop. Tested on simulated drives only |
+| [`rig_fusion/`](rig_fusion/README.md) | **Rig fusion**: a Linux program that works out a car's path from radar, camera, IMU and RTK data. Use it from the command line or from a browser on a phone, tablet or desktop. It includes the [sensor programs](rig_fusion/SENSORS.md) that read the four sensors. Tested on simulated drives only |
 | [`code/python/`](code/python/) | Command-line tools, field display and radar capture reader |
 | [`simulations/`](simulations/) | Browser simulators and radar setup scripts |
 | [`paper/`](paper/README.md) | Papers, worked solutions and hardware guides |
@@ -78,6 +78,7 @@ Current versions, all on the **[project website](https://band72.github.io/Acoust
 |------|-------------|
 | `awr2243_79ghz_4ghz_bw.lua` | TI mmWave Studio script for the moving SAR scan with AWR2243BOOST + DCA1000EVM: 3.17 GHz sampled, 4.7 cm range resolution, 79 ft maximum range, each frame started by a GPS pulse. The file name says 4 GHz, but that much cannot be sampled within the chip's limits. Not yet run on hardware |
 | `awr2243_100ft_bench.lua` | TI mmWave Studio Lua config for the 100 ft bench test: 3.15 GHz sampled, 140 ft maximum range. Not yet run on hardware |
+| `awr2243_path_tracking.lua` | TI mmWave Studio script for [Rig fusion](rig_fusion/SENSORS.md): 10 scans a second, 60 m maximum range, speeds up to 43 km/h, each scan started by the timing board. Not yet run on hardware |
 
 ### `paper/` — Research & Documentation
 

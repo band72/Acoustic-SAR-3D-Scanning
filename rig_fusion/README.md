@@ -32,6 +32,7 @@ The connection is not encrypted. Use it on a network you trust, or through a VPN
 |---|---|---|
 | **Drives**: run | `rig-fusion run drive.jsonl -o results` | Solves a recorded drive and saves `path.csv` and `summary.json` |
 | **Live** | `rig-fusion live --input PIPE` | Follows a drive as it happens |
+| **Drives**: start recording | `rig-sensors record` | Records a drive with the sensors |
 | **Check** | `rig-fusion check drive.jsonl` | Looks for lost or damaged frames without solving |
 | **Settings** | `rig-fusion settings > my.toml` | Mounting positions and sensor errors; use a file with `-c my.toml` |
 
@@ -52,6 +53,7 @@ One JSON object per line. The first line is a header, and each line after it hol
 |---|---|
 | `dt` | Seconds between scans |
 | `start` | Starting `[x, y, heading]`, or `null` to start at the first RTK fix |
+| `gps_pulses` | Optional. `true` if the scans are started in step with GPS, so RTK has no clock error to look for |
 | `seq` | Number of the timing pulse. A lost scan leaves a hole in the numbers |
 | `t` | Seconds, from the same clock as the pulses |
 | `gyro` | Turn rate, counterclockwise |
@@ -61,7 +63,15 @@ One JSON object per line. The first line is a header, and each line after it hol
 
 Units are meters, seconds and radians. x points forward, y to the left, and angles grow counterclockwise. The simulator writes such logs: `node ../simulations/radar_odometry/export_log.js loop 1 my-folder`.
 
-**What you still have to provide:** a program for each sensor that turns raw data into these lines. That means finding points in the radar data, tracking features in the pictures, and moving RTK positions from the antenna to the vehicle origin.
+## Readings from the sensors
+
+`rig-sensors` turns the raw data of the four sensors into these lines. It has its own guide: [Sensor programs](SENSORS.md). To try it without any sensors, with simulated raw data:
+
+```bash
+.venv/bin/pip install ".[sensors]"
+.venv/bin/rig-sensors simulate my-recording
+.venv/bin/rig-fusion serve --sensors my-recording      # then Drives > Start recording
+```
 
 ## Live readings
 
@@ -88,6 +98,19 @@ journalctl -u rig-fusion        # shows the address and the access code
 ```
 
 Add the user that runs your sensor program to the group `rig-fusion`, and let that program write to `/run/rig-fusion/frames`. Closing the pipe ends a drive. It is then solved and saved in `/var/lib/rig-fusion`, and the program waits for the next one.
+
+#### Record with the service
+
+With the sensors connected to the same computer, the service can record drives itself:
+
+```bash
+sudo /opt/rig-fusion/bin/pip install ".[sensors]"
+sudo install -D -m 0644 sensors.toml /etc/rig-fusion/sensors.toml
+sudo install -D -m 0644 packaging/sensors.conf /etc/systemd/system/rig-fusion.service.d/sensors.conf
+sudo cp packaging/60-rig-sensors.rules /etc/udev/rules.d/
+sudo systemctl daemon-reload
+sudo systemctl restart rig-fusion
+```
 
 ## When data goes wrong
 
@@ -117,9 +140,9 @@ The math is explained step by step in the [tutorial](../paper/worked_solutions/f
 ## Tests
 
 ```bash
-.venv/bin/pip install -e ".[dev,browser]"
+.venv/bin/pip install -e ".[dev,browser,sensors]"
 .venv/bin/pytest                # needs Node.js for the simulator comparison, and Chrome for the screens
 .venv/bin/ruff check . && .venv/bin/mypy
 ```
 
-The tests compare the solver with the simulator's own JavaScript, damage and drop data on purpose, stop the program in the middle of a drive, and use the browser page at eight screen sizes from a small phone to a desktop. Following a live drive is tested without a screen.
+The tests compare the solver with the simulator's own JavaScript, damage and drop data on purpose, stop the program in the middle of a drive, and use the browser page at eight screen sizes from a small phone to a desktop. The sensor programs run on simulated raw data, with stand-ins for the capture card, the IMU and the timing board.

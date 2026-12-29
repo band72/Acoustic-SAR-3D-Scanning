@@ -18,6 +18,7 @@ from .solver import ROUNDS, Drive, SolveError, solve
 log = logging.getLogger(__name__)
 START_KNOWN = 1e-5  # m and rad: the header gives the starting pose
 START_RTK = 1.0  # the first RTK fix is only a first guess
+GPS_CLOCK = 0.001  # s: largest likely RTK clock error when the pulses are locked to GPS
 START_WINDOW = 0.05  # first pose of a window: solved many times already
 
 
@@ -41,6 +42,8 @@ class Fusion:
     """Feed it frames in order with add(); call finish() at the end of the drive."""
 
     def __init__(self, header: Header, cfg: Config) -> None:
+        if header.gps_pulses:
+            cfg = dataclasses.replace(cfg, rtk_clock_s=min(cfg.rtk_clock_s, GPS_CLOCK))
         self.header, self.cfg, self.dt = header, cfg, header.dt
         self.start_error = START_KNOWN if header.start is not None else START_RTK
         self.hidden = np.zeros(3)

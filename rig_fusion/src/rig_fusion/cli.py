@@ -134,7 +134,7 @@ def _check(a: argparse.Namespace) -> int:
 def _serve(a: argparse.Namespace) -> int:
     from .server import serve
 
-    return serve(a.host, a.port, a.data, a.input, _stop_on_signals())
+    return serve(a.host, a.port, a.data, a.input, _stop_on_signals(), a.sensors)
 
 
 def _settings(a: argparse.Namespace) -> int:
@@ -167,6 +167,13 @@ def _parser() -> argparse.ArgumentParser:
         help="where drives and settings are kept (default: drives)",
     )
     p.add_argument("--input", type=Path, metavar="PIPE", help="named pipe that delivers live readings")
+    p.add_argument(
+        "--sensors",
+        type=Path,
+        metavar="FILE",
+        help="settings file of rig-sensors: lets the browser record drives with this computer's sensors. "
+        "Or the folder of a raw recording, which is then played in place of the sensors",
+    )
     p.set_defaults(go=_serve)
 
     p = sub.add_parser("run", parents=[config], help="solve a recorded drive")

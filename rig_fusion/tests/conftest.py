@@ -22,3 +22,15 @@ def demo_lines():
 def frames(demo_lines):
     """The demo's frames as dictionaries that a test may change."""
     return [json.loads(line) for line in demo_lines]
+
+
+@pytest.fixture(scope="session")
+def sensor_drive(tmp_path_factory):
+    """A simulated raw recording of ten seconds without faults. Tests only read it."""
+    pytest.importorskip("cv2")
+    from rig_sensors.settings import Settings
+    from rig_sensors.simulate import simulate
+
+    folder = tmp_path_factory.mktemp("raw") / "drive"
+    simulate(folder, Settings(), 10)
+    return folder

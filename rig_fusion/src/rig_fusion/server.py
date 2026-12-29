@@ -13,6 +13,8 @@ import os
 import re
 import secrets
 import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -59,8 +61,8 @@ class Refused(Exception):
 class App:
     """Everything the web interface can do, apart from HTTP itself."""
 
-    def __init__(self, data: Path, pipe: Path | None) -> None:
-        self.data, self.pipe = data, pipe
+    def __init__(self, data: Path, pipe: Path | None, sensors: Path | None = None) -> None:
+        self.data, self.pipe, self.sensors = data, pipe, sensors
         data.mkdir(parents=True, exist_ok=True)
         self.settings_file = data / "settings.toml"
         self.cfg = Config.load(self.settings_file if self.settings_file.exists() else None)
@@ -70,6 +72,10 @@ class App:
         self._replay_stop = threading.Event()
         self._replay: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._recorder: subprocess.Popen[bytes] | None = None  # rig-sensors, while it runs
+        self.recording: threading.Thread | None = None
+        self._status_file = data / ".sensors.json"
+        self._broken = ""
 
     def drives(self) -> list[dict[str, Any]]:
         found = [p for p in self.data.iterdir() if p.is_file() and DRIVE_NAME.fullmatch(p.name) and ".jsonl" in p.name]
@@ -84,7 +90,8 @@ class App:
         return {
             "version": __version__,
             "drives": self.drives(),
-            "live": self.pipe is not None,
+            "live": self.pipe is not None or self.sensors is not None,
+            "sensors": self.sensors is not None,
             "settings": self.cfg.describe(),
         }
 
@@ -129,6 +136,65 @@ class App:
         cfg = Config.from_mapping(values)
         write_file(self.settings_file, cfg.to_toml())
         self.cfg = cfg
+
+    def record(self) -> None:
+        """Start rig-sensors. Its frames become the live drive; it keeps the raw data itself."""
+        if self.sensors is None:
+            raise Refused(HTTPStatus.NOT_FOUND, "This program was started without --sensors")
+        with self._lock:
+            if self.recording and self.recording.is_alive():
+                raise Refused(HTTPStatus.CONFLICT, "A recording is under way, or its path is still being solved")
+            self._status_file.unlink(missing_ok=True)
+            self._broken = ""
+            raw = self.data / "recordings" / time.strftime("%Y%m%d-%H%M%S")
+            source: list[str | Path] = ["--replay", self.sensors] if self.sensors.is_dir() else ["-c", self.sensors]
+            command: list[str | Path] = [
+                sys.executable,
+                "-m",
+                "rig_sensors",
+                "record",
+                *source,
+                "-o",
+                raw,
+                "--status",
+                self._status_file,
+            ]
+            self._recorder = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)  # noqa: S603
+            self.recording = threading.Thread(target=self._follow_recorder, args=(self._recorder,))
+            self.recording.start()
+
+    def _follow_recorder(self, recorder: subprocess.Popen[bytes]) -> None:
+        assert recorder.stdout is not None
+        try:
+            with recorder.stdout as pipe:
+                self._live_drive(pipe.fileno())
+                live = self.sessions.get("live")
+                if recorder.poll() is None and not self.stopping.is_set() and live and live.message:
+                    self._broken = "The live path ended early. The raw data is still being recorded"
+                while recorder.poll() is None and not self.stopping.is_set() and os.read(pipe.fileno(), 1 << 16):
+                    pass  # an unread pipe would stop the recording
+        except Exception:
+            log.exception("The recording failed")
+        finally:
+            self.stop_recorder()
+            recorder.wait()
+
+    def stop_recorder(self) -> None:
+        if self._recorder and self._recorder.poll() is None:
+            self._recorder.terminate()
+
+    def sensor_state(self) -> dict[str, Any]:
+        try:
+            state: dict[str, Any] = json.loads(self._status_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            state = {"message": "", "frames": 0, "minutes_left": None, "sensors": []}
+        state["running"] = self._recorder is not None and self._recorder.poll() is None
+        state["busy"] = self.recording is not None and self.recording.is_alive()
+        if state["running"]:
+            state["message"] = self._broken
+        elif self._recorder and self._recorder.returncode and not state["message"]:
+            state["message"] = "The sensor programs could not start. The program's log says why"
+        return state
 
     def listen(self) -> None:
         """Follow the live pipe. Each time the writer closes it, that drive is solved, saved and a new one awaited."""
@@ -272,6 +338,8 @@ class Handler(BaseHTTPRequestHandler):
         app, which = self.server.app, q.get("which", "replay")
         if url.path == "/api/status":
             return self.answer(app.status())
+        if url.path == "/api/sensors":
+            return self.answer(app.sensor_state())
         if url.path == "/api/check":
             return self.answer(check_log(read_lines(app.existing(q.get("drive")))))
         if url.path == "/api/session":
@@ -327,6 +395,10 @@ class Handler(BaseHTTPRequestHandler):
             app.run(body.get("drive"), body.get("speed", 0))
         elif path == "/api/stop":
             app.stop_replay()
+        elif path == "/api/record":
+            app.record()
+        elif path == "/api/record/stop":
+            app.stop_recorder()
         elif path == "/api/settings":
             app.save_settings(body)
         else:
@@ -404,8 +476,12 @@ def _own_address() -> str:
             return socket.gethostname()
 
 
-def serve(host: str, port: int, data: Path, pipe: Path | None, stop: threading.Event) -> int:
-    app = App(data, pipe)
+def serve(
+    host: str, port: int, data: Path, pipe: Path | None, stop: threading.Event, sensors: Path | None = None
+) -> int:
+    if sensors and not sensors.exists():
+        raise FileNotFoundError(2, "No such sensor settings or recording", str(sensors))
+    app = App(data, pipe, sensors)
     local = host in ("127.0.0.1", "localhost")
     code = None if local else _access_code(data)
     server = Server((host, port), app, code)
@@ -423,6 +499,9 @@ def serve(host: str, port: int, data: Path, pipe: Path | None, stop: threading.E
     log.info("Stopping")
     app.stopping.set()
     app.stop_replay()
+    app.stop_recorder()
+    if app.recording:
+        app.recording.join()
     if listener:
         listener.join()  # a live drive is solved and saved first
     server.shutdown()

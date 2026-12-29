@@ -14,9 +14,11 @@ classifiers = ["Operating System :: POSIX :: Linux", "Private :: Do Not Upload"]
 [project.optional-dependencies]
 dev = ["pytest>=7.4", "ruff>=0.6", "mypy>=1.10"]
 browser = ["playwright>=1.40"]
+sensors = ["opencv-python-headless>=4.8", "pyserial>=3.5", "spidev>=3.6"]
 
 [project.scripts]
 rig-fusion = "rig_fusion.cli:main"
+rig-sensors = "rig_sensors.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -35,10 +37,11 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "RUF", "S"]
-ignore = ["S101", "RUF001", "RUF002", "RUF003"]
+ignore = ["S101", "RUF009", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "E501", "RUF005"]
+"firmware/*" = ["F821", "UP032", "RUF012"]  # MicroPython: pulse programs use names that only exist there
 
 [tool.mypy]
 files = ["src"]
@@ -46,5 +49,5 @@ disallow_untyped_defs = true
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-module = "scipy.*"
+module = ["scipy.*", "serial.*", "spidev.*"]
 ignore_missing_imports = true

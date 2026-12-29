@@ -44,7 +44,7 @@ wide.addEventListener('change', () => show(app.dataset.tab));
 // ---------- drives, checks and settings ----------
 let settings = [];
 async function refresh() {
-  const s = await ask('status'); settings = s.settings; $('which').hidden = !s.live;
+  const s = await ask('status'); settings = s.settings; $('which').hidden = !s.live; $('recorder').hidden = !s.sensors;
   $('list').replaceChildren(...s.drives.map(d => {
     const li = el('li'), text = el('div'), go = el('button', 'Run');
     text.append(el('b', d.name === 'demo' ? 'Demo: a truck crosses' : d.name), el('small', d.name === 'demo' ? 'Simulated, 13 seconds' : `${(d.size / 1e6).toFixed(1)} MB${d.surveyed ? ', with surveyed path' : ''}`));
@@ -56,6 +56,25 @@ async function refresh() {
   return s;
 }
 $('stop').onclick = guard(() => send('stop'));
+
+// ---------- recording with the sensors ----------
+const room = m => `The disk has room for ${m < 120 ? m + ' minutes' : Math.floor(m / 60) + ' hours'}`;
+const SENSOR = { clock: 'Timing board', rtk: 'RTK', imu: 'IMU', radar: 'Radar', camera: 'Camera' };
+let recording = false, sensorTurn = 0;
+async function sensors(turn = ++sensorTurn) {
+  let wait = 3000;
+  try {
+    const r = await ask('sensors'); if (turn !== sensorTurn) return;
+    const ended = recording && !r.running; recording = r.running; wait = r.busy ? 1000 : 3000;
+    $('record').textContent = recording ? 'Stop recording' : r.busy ? 'Solving the path…' : 'Start recording'; $('record').disabled = r.busy && !recording;
+    $('record-note').textContent = r.message || (recording ? `${r.sensors.length ? r.frames ? r.frames + ' frames' : 'Waiting for a fixed RTK position' : 'Starting the sensors…'}${r.minutes_left === null ? '' : '. ' + room(r.minutes_left)}` : '');
+    $('record-note').className = r.message ? 'bad' : '';
+    pairs($('sensors'), recording ? r.sensors.map(s => [SENSOR[s.name] || s.name, (s.good ? '✓ ' : '✗ ') + s.text, s.good ? 'good' : 'bad']) : []);
+    if (ended) { await refresh(); sensorTurn === turn && setTimeout(() => refresh().catch(() => {}), 4000); }
+  } catch (x) { if (x.status === 401) return; }
+  setTimeout(() => { if (turn === sensorTurn) sensors(turn); }, document.hidden ? 5000 : wait);
+}
+$('record').onclick = guard(async () => { $('record').disabled = true; try { await send(recording ? 'record/stop' : 'record'); if (!recording) choose('live'); } finally { sensors(); } });
 $('file').onchange = guard(async () => {
   const files = [...$('file').files]; $('sent').hidden = false;
   try {
@@ -180,7 +199,7 @@ new ResizeObserver(draw).observe(canvas); matchMedia('(prefers-color-scheme: dar
 
 // ---------- start ----------
 async function start() {
-  try { const s = await refresh(); $('login').hidden = true; app.hidden = false; fields(settings); show('map'); choose(s.live ? 'live' : 'replay'); }
+  try { const s = await refresh(); $('login').hidden = true; app.hidden = false; fields(settings); show('map'); choose(s.live ? 'live' : 'replay'); if (s.sensors) sensors(); }
   catch (x) { if (x.status !== 401) { app.hidden = false; show('map'); notice(x.message); setTimeout(start, 2000); } }
 }
 start();

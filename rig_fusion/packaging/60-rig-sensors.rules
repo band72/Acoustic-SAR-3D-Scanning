@@ -1,0 +1,2 @@
+# The IMU's SPI port, for members of the group dialout
+SUBSYSTEM=="spidev", GROUP="dialout", MODE="0660"

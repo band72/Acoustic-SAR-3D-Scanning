@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rig fusion</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<form id="login" hidden>
+  <h1>Rig fusion</h1>
+  <p>Enter the access code that the program printed when it started on the Linux computer.</p>
+  <label>Access code <input id="code" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+  <button class="main">Connect</button>
+  <p class="bad" id="login-error" role="alert"></p>
+</form>
+
+<div id="app" hidden>
+  <header>
+    <h1>Rig fusion</h1>
+    <p id="state" role="status">No drive open</p>
+    <div class="pick" id="which" role="group" aria-label="What to show" hidden>
+      <button data-which="live" aria-pressed="false">Live</button><button data-which="replay" aria-pressed="true">Replay</button>
+    </div>
+  </header>
+  <p id="notice" role="alert" hidden></p>
+
+  <section id="map" aria-label="Map">
+    <canvas id="canvas" aria-label="Map of the path. The readings beside it give the same position as numbers."></canvas>
+    <p id="empty">Open the <b>Drives</b> list and run one. The demo needs no files.</p>
+    <div id="legend" role="group" aria-label="Show on the map">
+      <button data-layer="path" aria-pressed="true"><i class="k path"></i>Solved path</button>
+      <button data-layer="live" aria-pressed="false"><i class="k live"></i>Live positions</button>
+      <button data-layer="truth" aria-pressed="true"><i class="k truth"></i>Surveyed path</button>
+      <button data-layer="dots" aria-pressed="true"><i class="k dots"></i>Radar points</button>
+    </div>
+    <div id="zoom" role="group" aria-label="Map view">
+      <button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="follow" aria-pressed="false">Follow</button>
+    </div>
+  </section>
+
+  <section id="readings" aria-label="Readings">
+    <dl id="now"></dl>
+    <dl id="found"></dl>
+    <div class="row" id="saves" hidden><a class="button" id="save-path" download>Save path (CSV)</a><a class="button" id="save-summary" download>Save summary</a></div>
+  </section>
+
+  <nav id="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-map" data-tab="map" aria-controls="map"><span>Map</span><span>Results</span></button>
+    <button role="tab" id="tab-drives" data-tab="drives" aria-controls="drives">Drives</button>
+    <button role="tab" id="tab-check" data-tab="check" aria-controls="check">Check</button>
+    <button role="tab" id="tab-settings" data-tab="settings" aria-controls="settings">Settings</button>
+  </nav>
+
+  <section class="panel" id="drives" role="tabpanel" aria-labelledby="tab-drives">
+    <h2>Drives</h2>
+    <label>Playback <select id="speed"><option value="0">As fast as possible</option><option value="1">Real time</option><option value="4" selected>4 times faster</option><option value="10">10 times faster</option></select></label>
+    <ul id="list"></ul>
+    <button id="stop" hidden>Stop the replay</button>
+    <h3>Add a drive</h3>
+    <p>Choose a log (.jsonl or .jsonl.gz). To see the error in cm, also add its surveyed path under the same name, such as <span class="file">drive.truth.csv</span>.</p>
+    <label class="button" id="add">Choose files<input type="file" id="file" multiple></label>
+    <progress id="sent" max="1" value="0" hidden></progress>
+  </section>
+
+  <section class="panel" id="check" role="tabpanel" aria-labelledby="tab-check">
+    <h2>Check a drive</h2>
+    <p>Counts the frames and looks for lost or damaged data before you solve anything.</p>
+    <label>Drive <select id="check-drive"></select></label>
+    <button class="main" id="check-go">Check</button>
+    <div id="check-result" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" id="settings" role="tabpanel" aria-labelledby="tab-settings">
+    <h2>Settings</h2>
+    <p>They apply from the next drive on, live or replayed.</p>
+    <form id="form"><div id="fields"></div>
+      <div class="row stick"><button class="main">Save</button><button type="button" id="defaults">Use defaults</button><a class="button" href="api/settings.toml" download>Save to a file</a></div>
+    </form>
+  </section>
+</div>
+</body>
+</html>

@@ -1,0 +1,49 @@
+# Runs Rig fusion all the time and follows live readings from /run/rig-fusion/frames.
+# Setup: see "Run it as a service" in README.md.
+
+[Unit]
+Description=Rig fusion: vehicle path from radar, camera, IMU and RTK
+Documentation=https://github.com/band72/Acoustic-SAR-3D-Scanning/tree/main/rig_fusion
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStartPre=/usr/bin/mkfifo -m 0620 /run/rig-fusion/frames
+ExecStart=/opt/rig-fusion/bin/rig-fusion serve --host 0.0.0.0 --port 8770 --data /var/lib/rig-fusion --input /run/rig-fusion/frames
+Restart=on-failure
+RestartSec=2
+# Time to solve and save the drive that is under way
+TimeoutStopSec=60
+
+User=rig-fusion
+Group=rig-fusion
+RuntimeDirectory=rig-fusion
+RuntimeDirectoryMode=0750
+StateDirectory=rig-fusion
+StateDirectoryMode=0750
+UMask=0027
+
+# It needs its data folder and the network, and nothing else
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

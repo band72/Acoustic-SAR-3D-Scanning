@@ -33,7 +33,7 @@ pre{background:#262a27;border-radius:6px;padding:12px 16px;overflow-x:auto;margi
 <p>This project studies how a small rover could survey terrain, streets and rooms in 3D by combining ultrasonic sound, 79 GHz radar (SAR) and cameras instead of LiDAR.</p>
 <p class="status"><strong>Status: simulation and theory.</strong> There are no real sensor measurements yet. Every accuracy figure in the project is a design target or a simulation result.</p>
 <nav aria-label="Sections">
-<a href="#scenes">Realistic scenes</a><a href="#simulators">Other simulators</a><a href="#suite">Radar SAR Suite</a><a href="#paper">Paper</a><a href="#more">Roadmap and archive</a><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning">GitHub</a>
+<a href="#scenes">Realistic scenes</a><a href="#simulators">Other simulators</a><a href="#suite">Radar SAR Suite</a><a href="#rig-fusion">Rig fusion</a><a href="#paper">Paper</a><a href="#more">Roadmap and archive</a><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning">GitHub</a>
 </nav>
 
 <h2 id="scenes">Realistic scanning simulations</h2>
@@ -66,11 +66,21 @@ pre{background:#262a27;border-radius:6px;padding:12px 16px;overflow-x:auto;margi
 python -m radar_sar_suite</code></pre>
 <p><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/tree/main/radar_sar_suite">Radar SAR Suite on GitHub</a></p>
 
+<h2 id="rig-fusion">Rig fusion</h2>
+<p>A Linux program that works out a car’s path from radar, camera, IMU and RTK data, using the best method from the radar odometry simulator. Open it in a browser on a phone, tablet or desktop. It has been tested on simulated drives only.</p>
+<p>It needs Python 3.11 or newer. Download the project from GitHub, then run this in its folder:</p>
+<pre tabindex="0" aria-label="Commands"><code>cd rig_fusion
+python3 -m venv .venv
+.venv/bin/pip install .
+.venv/bin/rig-fusion serve</code></pre>
+<p><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/tree/main/rig_fusion">Rig fusion on GitHub</a></p>
+
 <h2 id="paper">Paper</h2>
 <ul class="links">
 <li><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/blob/main/paper/MASTER_ACOUSTIC_SAR_3D_SURVEYING_AND_3DGS_SLAM.md">Master technical paper</a>: equations, wave physics and worked problems</li>
 <li><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/blob/main/paper/notes/SEMINAR_SIMPLE_CONCEPTS.md">Seminar guide</a>: the main ideas in plain language</li>
 <li><a href="paper/papers/radar_motion_tracking_worked_solutions.html">How a car can track its own motion with radar</a>: 27 worked examples and practice problems with solutions</li>
+<li><a href="paper/worked_solutions/four_sensor_math_tutorial.html">The math of a four-sensor car</a>: ten ideas, each taught with matrices and with simple arithmetic, and 50 problems with solutions</li>
 <li><a href="simulations/printable_paper_for_pdf_export.html">Indoor simulation mechanics</a>: a short printable paper with worked problems</li>
 <li><a href="paper/references/lidar_factor_graph.html">LiDAR factor graph demo</a>: how loop closure corrects drift</li>
 <li><a href="https://github.com/band72/Acoustic-SAR-3D-Scanning/blob/main/paper/README.md">All papers, worked solutions and hardware guides</a></li>

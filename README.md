@@ -18,7 +18,7 @@ A complete source-available toolkit for sub-inch civil-engineering terrain surve
 
 <a href="https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/radar_odometry/"><img src="docs/radar-odometry.webp" alt="Radar odometry simulator: a car drives around a city block while its estimated path is drawn beside the true path, next to a chart of Doppler speed against direction" width="98%"></a>
 
-**[Run the radar odometry simulator](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/radar_odometry/):** a car tracks its own path using radar, a camera, an IMU and RTK. Compare thirteen methods on simulated scans, in clear weather, fog and darkness. With all four sensors and the whole drive solved together, the finished path is about 1 cm off on average in simulation. Read the [paper with worked solutions](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/papers/radar_motion_tracking_worked_solutions.html).
+**[Run the radar odometry simulator](https://band72.github.io/Acoustic-SAR-3D-Scanning/simulations/radar_odometry/):** a car tracks its own path using radar, a camera, an IMU and RTK. Compare thirteen methods on simulated scans, in clear weather, fog and darkness. With all four sensors and the whole drive solved together, the finished path is about 1 cm off on average in simulation. To run the same method on Linux, use [Rig fusion](rig_fusion/README.md). Learn the math from the [tutorial](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/worked_solutions/four_sensor_math_tutorial.html) or the [paper with worked solutions](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/papers/radar_motion_tracking_worked_solutions.html).
 
 ## Project Status & Roadmap
 
@@ -59,6 +59,7 @@ Current versions, all on the **[project website](https://band72.github.io/Acoust
 | Folder | Contents |
 |---|---|
 | [`radar_sar_suite/`](radar_sar_suite/) | **Radar SAR Suite**: turns a slider scan from an AWR2243 radar into a focused image and compares it with surveyed points. Runs on your computer and opens in your browser: `python -m radar_sar_suite`. Tested on simulated recordings only |
+| [`rig_fusion/`](rig_fusion/README.md) | **Rig fusion**: a Linux program that works out a car's path from radar, camera, IMU and RTK data. Use it from the command line or from a browser on a phone, tablet or desktop. Tested on simulated drives only |
 | [`code/python/`](code/python/) | Command-line tools, field display and radar capture reader |
 | [`simulations/`](simulations/) | Browser simulators and radar setup scripts |
 | [`paper/`](paper/README.md) | Papers, worked solutions and hardware guides |
@@ -90,6 +91,7 @@ See the [paper folder index](paper/README.md) for everything.
 | [`worked_solutions/MASTER_WORKED_SOLUTIONS.ipynb`](paper/worked_solutions/MASTER_WORKED_SOLUTIONS.ipynb) | **Worked Solutions Notebook** — executable Jupyter notebook verifying Problems 1–12 with SNR & thermal tomography plots |
 | [`notes/SEMINAR_SIMPLE_CONCEPTS.md`](paper/notes/SEMINAR_SIMPLE_CONCEPTS.md) | **Seminar Teaching Guide** — plain-English core concepts, intuition & 10-minute live simulator demo script |
 | [`papers/radar_motion_tracking_worked_solutions.pdf`](paper/papers/radar_motion_tracking_worked_solutions.pdf) | How a car can track its own motion with radar, with 27 worked examples and practice problems ([web version](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/papers/radar_motion_tracking_worked_solutions.html)) |
+| [`worked_solutions/four_sensor_math_tutorial.pdf`](paper/worked_solutions/four_sensor_math_tutorial.pdf) | The math of a four-sensor car: ten ideas, each taught once with matrices and once with simple arithmetic, with 50 problems and full solutions ([web version](https://band72.github.io/Acoustic-SAR-3D-Scanning/paper/worked_solutions/four_sensor_math_tutorial.html)) |
 | [`papers/airborne_acoustic_visual_3dgs_slam.pdf`](paper/papers/airborne_acoustic_visual_3dgs_slam.pdf) | Research paper: Airborne Acoustic-Visual 3DGS-SLAM |
 | [`papers/acoustic_visual_sync_paper.pdf`](paper/papers/acoustic_visual_sync_paper.pdf) | Acoustic-visual synchronization methodology paper |
 | [`papers/unified_100ft_acoustic_visual_3dgs_slam_v2.pdf`](paper/papers/unified_100ft_acoustic_visual_3dgs_slam_v2.pdf) | Unified 100 ft benchmark paper |
@@ -146,7 +148,7 @@ python code/python/radar_range.py bench_50ft.bin --distance-ft 50 --plot bench_5
 4. The radar adds a small constant delay. Measure it at one distance, then subtract it at the others with `--offset-mm`.
 5. To compare with the simulator, add `--scene park --checkpoints simulations/realistic_environments/measured_checkpoints.csv`.
 
-Run the tests with `python -m pytest code/python` and `python -m pytest radar_sar_suite/tests`.
+Run the tests with `python -m pytest code/python` and `python -m pytest radar_sar_suite/tests`. The [Rig fusion guide](rig_fusion/README.md) covers its own tests.
 
 ## Dependencies
 
